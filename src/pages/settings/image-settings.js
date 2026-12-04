@@ -21,7 +21,7 @@ import { sendChat } from '../../services/api.js';
 import { resolveMemoryApi } from '../../services/api-memory.js';
 import { openBigTextEditor } from '../../utils/big-editor.js';
 import { openImageLightbox } from '../../utils/image-lightbox.js';
-import { escapeHtml } from './settings-shared.js';
+import { escapeHtml, attachSecretInputActions } from './settings-shared.js';
 
 export async function renderImageSettingsModal() {
   const existing = document.getElementById('image-settings-modal');
@@ -356,6 +356,7 @@ export async function renderImageSettingsModal() {
   `;
 
   document.body.appendChild(overlay);
+  attachSecretInputActions(overlay, { defaultVisible: true });
 
   // 插图功能开关 ↔ 插图显示档位联动；生图服务商 ↔ 各服务商配置组联动
   const imageEnabledEl = document.getElementById('setting-image-enabled');

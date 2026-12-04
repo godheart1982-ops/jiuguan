@@ -44,6 +44,11 @@ export async function sendChat(messages, options = {}) {
   if (useApi.maxTokens) {
     body.max_tokens = useApi.maxTokens;
   }
+  if (useApi.deepseekThinking) {
+    body.thinking = { type: 'enabled', reasoning_effort: useApi.deepseekReasoningEffort || 'high' };
+  } else if (useApi.reasoningEffort && useApi.reasoningEffort !== 'off') {
+    body.reasoning_effort = useApi.reasoningEffort;
+  }
 
   const url = `${useApi.baseUrl.replace(/\/$/, '')}/chat/completions`;
   const fetchOpts = {
@@ -168,9 +173,11 @@ export function sendChatStream(messages, callbacks, usageContext = {}) {
     if (api.maxTokens) {
       body.max_tokens = api.maxTokens;
     }
-    // DeepSeek 推理模式：附加 thinking 参数和强度
+    // DeepSeek 推理模式：附加 thinking 参数和强度；其余 OpenAI 兼容推理强度（如副 API）走 reasoning_effort
     if (api.deepseekThinking) {
       body.thinking = { type: 'enabled', reasoning_effort: api.deepseekReasoningEffort || 'high' };
+    } else if (api.reasoningEffort && api.reasoningEffort !== 'off') {
+      body.reasoning_effort = api.reasoningEffort;
     }
     // 流式响应末尾附带 usage 字段（token 统计用）
     body.stream_options = { include_usage: true };

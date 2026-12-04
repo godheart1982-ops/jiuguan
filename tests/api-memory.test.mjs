@@ -505,13 +505,15 @@ test('resolveMemoryApi: 副 API 留空默认 0.2，且不受主 API 关闭温度
   const resolvedDefault = resolveMemoryApi(mainApi);
   assert.equal(resolvedDefault.temperature, DEFAULT_MEMORY_TEMPERATURE);
   assert.equal(resolvedDefault.temperatureEnabled, true);
+  assert.equal(resolvedDefault.reasoningEffort, '');
 
   const resolvedExplicit = resolveMemoryApi({
     ...mainApi,
-    memoryApi: { ...mainApi.memoryApi, temperature: 0.3 }
+    memoryApi: { ...mainApi.memoryApi, temperature: 0.3, reasoningEffort: 'low' }
   });
   assert.equal(resolvedExplicit.temperature, 0.3);
   assert.equal(resolvedExplicit.temperatureEnabled, true);
+  assert.equal(resolvedExplicit.reasoningEffort, 'low');
 
   const fallback = resolveMemoryApi({ ...mainApi, memoryApi: {} });
   assert.equal(fallback.model, 'claude-opus-4-7');

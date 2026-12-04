@@ -1,7 +1,7 @@
 import { getConfig, saveConfig, saveApiProfile, getApiProfiles, deleteApiProfile } from '../../services/storage.js';
 import { attachCharCounter } from '../../utils/counter.js';
 import { normalizeSearchConfig, testSearchApi, DEFAULT_SEARCH_CONFIG } from '../../services/search-api.js';
-import { escapeHtml, renderProfileOptions } from './settings-shared.js';
+import { escapeHtml, renderProfileOptions, attachSecretInputActions } from './settings-shared.js';
 import { buildCustomHeaders } from '../../services/api-headers.js';
 import { promptText } from '../../utils/prompt-dialog.js';
 import { createSpeedTestController } from './speed-test-ui.js';
@@ -225,6 +225,18 @@ export async function renderApiSettingsModal() {
                 <input class="form-input" id="setting-sub-max-tokens" type="number" min="1" max="8192" value="${escapeHtml((api.memoryApi && api.memoryApi.maxTokens) || '')}" placeholder="留空跟随主 API">
               </div>
             </div>
+            <div class="form-group">
+              <label class="form-label">思考等级（reasoning_effort）</label>
+              <select class="form-input" id="setting-sub-reasoning-effort">
+                <option value="" ${!(api.memoryApi && api.memoryApi.reasoningEffort) ? 'selected' : ''}>默认（Default，不发送，由服务端决定）</option>
+                <option value="none" ${(api.memoryApi && api.memoryApi.reasoningEffort) === 'none' ? 'selected' : ''}>关闭（none，不思考，最快）</option>
+                <option value="low" ${(api.memoryApi && api.memoryApi.reasoningEffort) === 'low' ? 'selected' : ''}>低（low，推荐用于记忆总结）</option>
+                <option value="medium" ${(api.memoryApi && api.memoryApi.reasoningEffort) === 'medium' ? 'selected' : ''}>中（medium）</option>
+                <option value="high" ${(api.memoryApi && api.memoryApi.reasoningEffort) === 'high' ? 'selected' : ''}>高（high）</option>
+                <option value="max" ${(api.memoryApi && api.memoryApi.reasoningEffort) === 'max' ? 'selected' : ''}>最强（max）</option>
+              </select>
+              <div class="form-hint">随请求发送 OpenAI 兼容参数 reasoning_effort。OpenCode 的 DeepSeek V4.1 Flash 支持 low / high / max（及 none 关闭）；不填时服务端默认按 high 深度思考、耗时较长，记忆总结与事实抽取推荐选「低（low）」或「关闭（none）」。非推理模型保持「默认」即可。</div>
+            </div>
           </div>
         </div>
 
@@ -285,6 +297,7 @@ export async function renderApiSettingsModal() {
     const el = document.querySelector(selector);
     if (el) attachCharCounter(el);
   }
+  attachSecretInputActions(overlay, { defaultVisible: true });
 
   // 温度开关联动：关闭时禁用温度输入框
   const tempEnabledEl = document.getElementById('setting-temperature-enabled');
@@ -381,12 +394,14 @@ export async function renderApiSettingsModal() {
     const m = mRaw ? parseInt(mRaw, 10) : null;
     // Base URL / Key / 模型缺一即视为未配置，记忆调用回退主 API
     if (!baseUrl || !apiKey || !model) return {};
+    const reasoningEffort = (document.getElementById('setting-sub-reasoning-effort').value || '').trim();
     return {
       baseUrl,
       apiKey,
       model,
       temperature: (t !== null && !isNaN(t)) ? t : null,
       maxTokens: (m !== null && !isNaN(m)) ? m : null,
+      reasoningEffort,
       customHeaders: document.getElementById('setting-sub-custom-headers').value.trim()
     };
   }
@@ -399,6 +414,8 @@ export async function renderApiSettingsModal() {
     document.getElementById('setting-sub-custom-headers').value = o.customHeaders || '';
     document.getElementById('setting-sub-temperature').value = (o.temperature !== undefined && o.temperature !== null) ? o.temperature : '';
     document.getElementById('setting-sub-max-tokens').value = (o.maxTokens !== undefined && o.maxTokens !== null) ? o.maxTokens : '';
+    const effort = ['none', 'low', 'medium', 'high', 'max'].includes(o.reasoningEffort) ? o.reasoningEffort : '';
+    document.getElementById('setting-sub-reasoning-effort').value = effort;
   }
 
   function applyFormApi(apiConfig) {

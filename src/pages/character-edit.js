@@ -6,6 +6,7 @@ import { openBigTextEditor } from '../utils/big-editor.js';
 import { normalizeWorldBookSettings, createEmptyWorldBookEntry } from '../services/world-book.js';
 import { normalizeSubCharacters, getCharacterModules } from '../services/card-modules.js';
 import { DEFAULT_ADULT_WORLD_BOOK_ID } from '../services/default-world-books.js';
+import { estimateCharacterContextTokens } from '../services/card-token-estimate.js';
 
 export async function renderCharacterEdit(container, characterId) {
   container.innerHTML = '';
@@ -99,6 +100,15 @@ export async function renderCharacterEdit(container, characterId) {
   const form = document.createElement('div');
   form.className = 'edit-form';
   form.innerHTML = `
+    <div class="card-token-estimate" id="card-token-estimate">
+      <div class="card-token-estimate-head">
+        <span class="card-token-estimate-title">角色卡每轮进上下文预估</span>
+        <span class="card-token-estimate-total" id="card-token-estimate-total">约 0 tokens</span>
+      </div>
+      <div class="card-token-estimate-items" id="card-token-estimate-items"></div>
+      <div class="card-token-estimate-note" id="card-token-estimate-note"></div>
+    </div>
+
     <div class="form-group">
       <label class="form-label">角色名称 *</label>
       <input class="form-input" id="input-name" type="text" placeholder="例如：艾莉娅" value="${escapeHtml(character.name)}">
@@ -332,6 +342,7 @@ export async function renderCharacterEdit(container, characterId) {
         if (!confirm('确定删除该世界书条目？')) return;
         worldBookEdit.entries = worldBookEdit.entries.filter((x) => x.id !== btn.dataset.id);
         renderWorldBookList();
+        updateContextTokenEstimate();
       });
     });
   }
@@ -474,6 +485,7 @@ export async function renderCharacterEdit(container, characterId) {
       if (idx >= 0) worldBookEdit.entries[idx] = saved;
       else worldBookEdit.entries.push(saved);
       renderWorldBookList();
+      updateContextTokenEstimate();
       close();
     });
   }
@@ -483,7 +495,8 @@ export async function renderCharacterEdit(container, characterId) {
 
   // 为所有可编辑输入框添加 token 统计
   const editableSelectors = [
-    '#input-name', '#input-group', '#input-greeting', '#input-output-format',
+    '#input-name', '#input-group', '#input-greeting', '#input-background',
+    '#input-thinking-format', '#input-output-format',
     '#input-main-control-name', '#input-main-control-description', '#input-tags', '#input-creator'
   ];
   for (const selector of editableSelectors) {
@@ -607,14 +620,19 @@ export async function renderCharacterEdit(container, characterId) {
         <textarea class="form-textarea role-module-content" data-idx="${i}" rows="5" placeholder="这个角色的完整设定：一句话核心、基础信息、声音与台词样本、习惯怪癖、矛盾反差、情景反应、人际关系与好感推进规则等。">${escapeHtml(text)}</textarea>
       </div>`).join('');
     roleModuleListEl.querySelectorAll('.role-module-content').forEach((el) => {
-      el.addEventListener('change', () => {
+      attachCharCounter(el);
+      const syncModuleText = () => {
         roleModuleEdit[Number(el.dataset.idx)] = el.value;
-      });
+        updateContextTokenEstimate();
+      };
+      el.addEventListener('input', syncModuleText);
+      el.addEventListener('change', syncModuleText);
     });
     roleModuleListEl.querySelectorAll('.role-module-del').forEach((btn) => {
       btn.addEventListener('click', () => {
         roleModuleEdit.splice(Number(btn.dataset.idx), 1);
         renderRoleModules();
+        updateContextTokenEstimate();
       });
     });
     roleModuleListEl.querySelectorAll('.role-module-up').forEach((btn) => {
@@ -623,6 +641,7 @@ export async function renderCharacterEdit(container, characterId) {
         if (i <= 0) return;
         [roleModuleEdit[i - 1], roleModuleEdit[i]] = [roleModuleEdit[i], roleModuleEdit[i - 1]];
         renderRoleModules();
+        updateContextTokenEstimate();
       });
     });
     roleModuleListEl.querySelectorAll('.role-module-down').forEach((btn) => {
@@ -631,6 +650,7 @@ export async function renderCharacterEdit(container, characterId) {
         if (i >= roleModuleEdit.length - 1) return;
         [roleModuleEdit[i], roleModuleEdit[i + 1]] = [roleModuleEdit[i + 1], roleModuleEdit[i]];
         renderRoleModules();
+        updateContextTokenEstimate();
       });
     });
     roleModuleListEl.querySelectorAll('.role-module-expand').forEach((btn) => {
@@ -643,6 +663,7 @@ export async function renderCharacterEdit(container, characterId) {
           onSave: (newValue) => {
             roleModuleEdit[i] = newValue;
             renderRoleModules();
+            updateContextTokenEstimate();
           }
         });
       });
@@ -651,8 +672,89 @@ export async function renderCharacterEdit(container, characterId) {
   document.getElementById('btn-role-module-add').addEventListener('click', () => {
     roleModuleEdit.push('');
     renderRoleModules();
+    updateContextTokenEstimate();
   });
   renderRoleModules();
+
+  const estimateTotalEl = document.getElementById('card-token-estimate-total');
+  const estimateItemsEl = document.getElementById('card-token-estimate-items');
+  const estimateNoteEl = document.getElementById('card-token-estimate-note');
+
+  function collectCharacterDraft() {
+    const wbDepth = parseInt(document.getElementById('input-worldbook-scan-depth').value, 10);
+    const wbRec = parseInt(document.getElementById('input-worldbook-recursion').value, 10);
+    const boundIds = [...document.querySelectorAll('.wb-bind-cb:checked')].map((el) => el.dataset.id).filter(Boolean);
+    return {
+      ...character,
+      name: document.getElementById('input-name').value.trim(),
+      greeting: document.getElementById('input-greeting').value.trim(),
+      background: document.getElementById('input-background').value.trim(),
+      characterModules: normalizeSubCharacters(roleModuleEdit),
+      offscreenRoles: document.getElementById('input-offscreen-roles').value
+        .split(/[,，、;；\s]+/).map((s) => s.trim()).filter(Boolean),
+      thinkingFormat: document.getElementById('input-thinking-format').value.trim(),
+      outputFormat: document.getElementById('input-output-format').value.trim(),
+      thinkingPresetId: document.getElementById('input-thinking-preset').value,
+      outputFormatPresetId: document.getElementById('input-output-preset').value,
+      mainControl: {
+        name: document.getElementById('input-main-control-name').value.trim(),
+        description: document.getElementById('input-main-control-description').value.trim()
+      },
+      enableRandomNarrative: document.getElementById('input-enable-random-narrative').checked,
+      worldBook: normalizeWorldBookSettings({
+        enabled: document.getElementById('input-worldbook-enabled').checked,
+        scanDepth: Number.isFinite(wbDepth) ? wbDepth : 4,
+        caseSensitive: document.getElementById('input-worldbook-case').checked,
+        maxRecursion: Number.isFinite(wbRec) ? wbRec : 3,
+        ignoreStatusBar: document.getElementById('input-worldbook-ignore-status').checked,
+        boundBookIds: boundIds,
+        entries: worldBookEdit.entries
+      })
+    };
+  }
+
+  function updateContextTokenEstimate() {
+    if (!estimateTotalEl || !estimateItemsEl || !estimateNoteEl) return;
+    const res = estimateCharacterContextTokens(collectCharacterDraft(), {
+      config: promptConfig,
+      worldBooks: allWorldBooks
+    });
+    const b = res.breakdown;
+    estimateTotalEl.textContent = `约 ${res.totalTokens} tokens`;
+
+    const chips = [
+      { label: `背景设定 ${b.background}`, muted: b.background === 0 },
+      { label: `角色模块(${res.roleModuleCount}) ${b.characterModules}`, muted: b.characterModules === 0 },
+      { label: `主控 ${b.mainControl}`, muted: b.mainControl === 0 },
+      ...(b.offscreenRoles > 0 ? [{ label: `不在场名单 ${b.offscreenRoles}`, muted: false }] : []),
+      {
+        label: res.narrativeEnabled ? `叙事规则 ${b.narrativeRules}` : '叙事规则 关',
+        muted: !res.narrativeEnabled
+      },
+      {
+        label: res.worldBookEnabled
+          ? `世界书常驻 ${b.worldBookConstant}${res.worldBookKeywordCount ? ` (+${res.worldBookKeywordCount}条按需)` : ''}`
+          : '世界书 关',
+        muted: !res.worldBookEnabled || (b.worldBookConstant === 0 && res.worldBookKeywordCount === 0)
+      },
+      { label: `输出格式 ${b.outputFormat}`, muted: b.outputFormat === 0 },
+      {
+        label: res.thinkingActive
+          ? `思考格式 ${b.thinkingFormat}`
+          : (res.thinkingConfiguredTokens > 0 ? '思考格式 全局未开' : '思考格式 0'),
+        muted: !res.thinkingActive
+      }
+    ];
+    estimateItemsEl.innerHTML = chips
+      .map((c) => `<span class="card-token-chip${c.muted ? ' muted' : ''}">${escapeHtml(c.label)}</span>`)
+      .join('');
+    estimateNoteEl.textContent =
+      `仅统计本角色卡每轮常驻进 system 的内容（不含全局反AI腔/插图规则与对话记忆历史）；开场白约 ${res.greetingTokens} tokens（不常驻）。`;
+  }
+
+  form.addEventListener('input', updateContextTokenEstimate);
+  form.addEventListener('change', updateContextTokenEstimate);
+  updateContextTokenEstimate();
 
   // 取消
   document.getElementById('btn-cancel').addEventListener('click', () => {

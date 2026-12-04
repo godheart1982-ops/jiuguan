@@ -472,12 +472,12 @@ export async function renderCardStudio(container) {
             </div>
           `;
         }).join('')
-        : '<div class="memory-empty">暂未生成重要角色，点击上方按钮按《角色卡模板 v6.1》生成第 1 位重要角色（可连续添加多位）</div>';
+        : '<div class="memory-empty">暂未生成重要角色，点击上方按钮按《角色卡模板 v6.2》生成第 1 位重要角色（可连续添加多位）</div>';
 
       panelHtml = `
         <div class="studio-card">
           <div class="form-hint" style="margin-bottom: 10px;">
-            支持添加 <strong>1 位或多位重要角色</strong>（均按《角色卡模板 v6.1》生成完整高密度模块，含语言指纹、绝不说禁句、六阶段相处画面）。每次新增都会自动读取「背景 + 主控 + 已有重要角色」防重名、防撞脸并做关系联动。
+            支持添加 <strong>1 位或多位重要角色</strong>（均按《角色卡模板 v6.2》生成完整高密度模块，含语言指纹、绝不说禁句、六阶段相处画面）。每次新增都会自动读取「背景 + 主控 + 已有重要角色」防重名、防撞脸并做关系联动。
             ${majorNames.length ? `<br>当前重要角色：<strong>${escapeHtml(majorNames.join('、'))}</strong>` : ''}
           </div>
           <div class="form-group">
@@ -485,7 +485,7 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-major-idea" type="text" value="${escapeHtml(d.majorIdea)}" placeholder="例如：30岁外冷内热的红圈律所女合伙人，短发利落，嘴硬心软 / 或第2位重要角色：毒舌直球的同组女同事">
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-major">✨ 联动生成一名重要角色（v6.1）</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-major">✨ 联动生成一名重要角色（v6.2）</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
             <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-major">＋ 手动添空白重要角色</button>
           </div>
@@ -523,7 +523,7 @@ export async function renderCardStudio(container) {
       panelHtml = `
         <div class="studio-card">
           <div class="form-hint" style="margin-bottom: 10px;">
-            每次生成配角都会自动读取「背景 + 主控 + 全部重要角色 + 已有配角」，严格按《配角卡模板 v2》输出，自动避开撞脸/重名并保持人际关系双向咬合。
+            每次生成配角都会自动读取「背景 + 主控 + 全部重要角色 + 已有配角」，严格按《配角卡模板 v2.1》输出，自动避开撞脸/重名并保持人际关系双向咬合。
             ${extractedNames.length ? `<br>当前已有角色：<strong>${escapeHtml(extractedNames.join('、'))}</strong>` : ''}
           </div>
           <div class="form-group">
@@ -531,7 +531,7 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-sub-idea" type="text" value="${escapeHtml(d.supportingIdea)}" placeholder="例如：律所行政，27岁，外热内冷、爱八卦但守口如瓶">
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-sub">✨ 联动生成一名配角（v2）</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-sub">✨ 联动生成一名配角（v2.1）</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
             <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-sub">＋ 手动添空白配角</button>
           </div>

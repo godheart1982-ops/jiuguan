@@ -87,6 +87,10 @@ test('buildStudioStepMessages: 支持一句话扩写灵感与多名重要角色�
   assert.ok(majorMsgs[1].content.includes('第 2 名'));
   assert.ok(majorMsgs[1].content.includes('林静'));
   assert.ok(majorMsgs[1].content.includes('毒舌直球的同组女同事'));
+  assert.ok(majorMsgs[1].content.includes('【个人秘密】'));
+  assert.ok(majorMsgs[1].content.includes('按需可选模块'));
+  assert.ok(majorMsgs[1].content.includes('【进行中暗线（可选）】'));
+  assert.ok(majorMsgs[1].content.includes('【核心矛盾（带代价，可选）】'));
 });
 
 test('buildStudioStepMessages: 配角步骤自动携带背景、主控、重要角色与防重名清单', () => {
@@ -102,6 +106,8 @@ test('buildStudioStepMessages: 配角步骤自动携带背景、主控、重要�
   assert.ok(msgs[1].content.includes('林静、许清欢、苏晴'));
   assert.ok(msgs[1].content.includes('重庆江北嘴律所'));
   assert.ok(msgs[1].content.includes('绝不与已有角色撞神似明星'));
+  assert.ok(msgs[1].content.includes('配角卡模板 v2.1'));
+  assert.ok(msgs[1].content.includes('严禁硬编暗线'));
 });
 
 test('assembleCharacterCard: 一键组装标准角色卡，支持多名重要角色、配角、不在场名单与默认世界书', () => {

@@ -108,3 +108,92 @@ export function escapeHtml(text) {
 export function applyFontSize(fontSize) {
   document.documentElement.style.fontSize = `${fontSize}px`;
 }
+
+export async function copyTextToClipboard(text) {
+  const value = String(text ?? '');
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Android WebView 或非安全上下文回退到 execCommand
+    }
+  }
+  if (typeof document === 'undefined' || !document.body) return false;
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, value.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  textarea.remove();
+  return ok;
+}
+
+/**
+ * 为 API Key / Token 输入框补齐明文显示/隐藏切换与一键复制按钮。
+ * 必须在 attachCharCounter 之后调用，避免字符统计落入 flex 行内。
+ */
+export function attachSecretInputActions(root, { defaultVisible = true } = {}) {
+  if (!root || typeof document === 'undefined') return;
+  const inputs = root.querySelectorAll('input[type="password"]');
+  for (const input of inputs) {
+    if (input.dataset.secretEnhanced === '1' || !input.parentNode) continue;
+    input.dataset.secretEnhanced = '1';
+    input.spellcheck = false;
+    input.autocomplete = 'off';
+    if (defaultVisible) input.type = 'text';
+
+    const row = document.createElement('div');
+    row.className = 'secret-input-row';
+    input.parentNode.insertBefore(row, input);
+    row.appendChild(input);
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'btn btn-ghost btn-small secret-input-btn';
+    const syncToggleText = () => {
+      const visible = input.type === 'text';
+      toggleBtn.textContent = visible ? '隐藏' : '显示';
+      toggleBtn.title = visible ? '隐藏为掩码' : '显示真实值';
+      toggleBtn.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    };
+    syncToggleText();
+    toggleBtn.addEventListener('click', () => {
+      input.type = input.type === 'password' ? 'text' : 'password';
+      syncToggleText();
+    });
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost btn-small secret-input-btn';
+    copyBtn.textContent = '复制';
+    copyBtn.title = '复制真实值';
+    let copyTimer = null;
+    copyBtn.addEventListener('click', async () => {
+      if (copyTimer) clearTimeout(copyTimer);
+      const val = input.value || '';
+      if (!val) {
+        copyBtn.textContent = '空';
+        copyTimer = setTimeout(() => { copyBtn.textContent = '复制'; }, 1200);
+        return;
+      }
+      const ok = await copyTextToClipboard(val);
+      copyBtn.textContent = ok ? '已复制' : '失败';
+      copyTimer = setTimeout(() => { copyBtn.textContent = '复制'; }, 1500);
+    });
+
+    row.appendChild(toggleBtn);
+    row.appendChild(copyBtn);
+  }
+}

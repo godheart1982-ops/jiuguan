@@ -323,6 +323,7 @@ export function resolveMemoryApi(api) {
   const m = api && api.memoryApi;
   if (m && m.baseUrl && m.apiKey && m.model) {
     const hasExplicitTemp = m.temperature !== undefined && m.temperature !== null && m.temperature !== '';
+    const effort = typeof m.reasoningEffort === 'string' ? m.reasoningEffort.trim() : '';
     return {
       baseUrl: m.baseUrl,
       apiKey: m.apiKey,
@@ -332,6 +333,8 @@ export function resolveMemoryApi(api) {
       temperature: hasExplicitTemp ? Number(m.temperature) : DEFAULT_MEMORY_TEMPERATURE,
       temperatureEnabled: m.temperatureEnabled !== undefined ? m.temperatureEnabled : true,
       maxTokens: (m.maxTokens !== undefined && m.maxTokens !== null) ? m.maxTokens : api.maxTokens,
+      // 副 API 思考等级（OpenAI 兼容 reasoning_effort：'' 表示不发送，由服务端默认决定）
+      reasoningEffort: effort,
       // 副 API 是独立服务商：只用自己的自定义请求头，不继承主 API 的（避免把会话头泄漏给别家）
       customHeaders: m.customHeaders || ''
     };
