@@ -4,8 +4,9 @@ import { renderCardStudio } from './pages/card-studio.js';
 import { renderChat } from './pages/chat.js';
 import { renderWorldBookManager } from './pages/world-book-manager.js';
 import { renderPromptLibrary } from './pages/prompt-library.js';
-import { renderApiSettingsModal, renderUiSettingsModal, renderOtherSettingsModal, renderImageSettingsModal, applyFontSize, applyTheme } from './pages/settings.js';
+import { renderApiSettingsModal, renderUiSettingsModal, renderOtherSettingsModal, renderImageSettingsModal, applyFontSize, applyTheme, applyUiPrefs } from './pages/settings.js';
 import { renderTokenStatsModal } from './pages/token-stats.js';
+import { icon, hydrateIcons } from './utils/icons.js';
 import { listCharacters, getAvatarDataUrl, getConfig, saveConfig } from './services/storage.js';
 import { requestNotificationPermission, startGenerationForeground } from './services/foreground.js';
 
@@ -15,7 +16,8 @@ export const state = {
   currentCharacterId: null,
   currentChatId: null,
   characters: [],
-  collapsedGroups: new Set()
+  collapsedGroups: new Set(),
+  sidebarQuery: ''
 };
 
 const mainContent = document.getElementById('main-content');
@@ -23,6 +25,11 @@ const sidebarCharacters = document.getElementById('sidebar-characters');
 const sidebar = document.getElementById('sidebar');
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+const sidebarSearchInput = document.getElementById('sidebar-search-input');
+const sidebarSearchClear = document.getElementById('sidebar-search-clear');
+
+// 静态骨架里的图标占位（index.html 的 data-icon）在这里统一填成 SVG
+hydrateIcons(document);
 
 function bootLog(message) {
   const el = document.getElementById('boot-log');
@@ -117,23 +124,38 @@ export function toggleGroupCollapsed(groupName) {
 function renderSidebar() {
   sidebarCharacters.innerHTML = '';
 
+  const query = (state.sidebarQuery || '').trim().toLowerCase();
+
   const homeItem = document.createElement('div');
   homeItem.className = `sidebar-item ${state.currentPage === 'home' ? 'active' : ''}`;
-  homeItem.innerHTML = `<span>🏠</span><span>全部角色</span>`;
+  homeItem.innerHTML = `<span class="sidebar-item-icon">${icon('home')}</span><span>全部角色</span>`;
   homeItem.addEventListener('click', () => navigate('home'));
   sidebarCharacters.appendChild(homeItem);
 
-  const groups = groupCharacters(state.characters);
+  // 搜索按角色名与分组名匹配；搜索期间忽略折叠状态，否则命中的角色会被藏起来
+  const visibleCharacters = query
+    ? state.characters.filter((char) => `${char.name || ''} ${getGroupName(char)}`.toLowerCase().includes(query))
+    : state.characters;
+
+  if (query && visibleCharacters.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'sidebar-empty';
+    empty.textContent = '没有匹配的角色';
+    sidebarCharacters.appendChild(empty);
+    return;
+  }
+
+  const groups = groupCharacters(visibleCharacters);
   const currentGroup = getCurrentGroupName();
 
   for (const [groupName, chars] of groups) {
-    const collapsed = groupName !== currentGroup && state.collapsedGroups.has(groupName);
+    const collapsed = !query && groupName !== currentGroup && state.collapsedGroups.has(groupName);
 
     const header = document.createElement('div');
     header.className = 'sidebar-group-header';
     const toggle = document.createElement('span');
     toggle.className = 'group-toggle';
-    toggle.textContent = collapsed ? '▶' : '▼';
+    toggle.innerHTML = icon(collapsed ? 'chevronRight' : 'chevronDown', { size: 12 });
     const title = document.createElement('span');
     title.className = 'group-title';
     title.textContent = groupName;
@@ -198,6 +220,31 @@ function render() {
     default:
       renderHome(mainContent);
   }
+}
+
+// 侧边栏角色搜索：只重渲染列表，输入框本身在列表之外，焦点不丢
+function setSidebarQuery(value) {
+  state.sidebarQuery = value;
+  if (sidebarSearchClear) sidebarSearchClear.classList.toggle('hidden', !value);
+  renderSidebar();
+}
+
+if (sidebarSearchInput) {
+  sidebarSearchInput.addEventListener('input', () => setSidebarQuery(sidebarSearchInput.value));
+  sidebarSearchInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    sidebarSearchInput.value = '';
+    setSidebarQuery('');
+    sidebarSearchInput.blur();
+  });
+}
+
+if (sidebarSearchClear) {
+  sidebarSearchClear.addEventListener('click', () => {
+    if (sidebarSearchInput) sidebarSearchInput.value = '';
+    setSidebarQuery('');
+    if (sidebarSearchInput) sidebarSearchInput.focus();
+  });
 }
 
 // 侧边栏按钮事件
@@ -311,6 +358,8 @@ if (sidebarBackdrop) {
       applyFontSize(config.ui.fontSize);
       bootLog('字体大小已应用');
     }
+    applyUiPrefs(config.ui);
+    bootLog('外观偏好已应用');
     // 恢复上次的分组折叠状态
     if (config.ui && Array.isArray(config.ui.collapsedGroups)) {
       state.collapsedGroups = new Set(config.ui.collapsedGroups);

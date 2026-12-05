@@ -8,6 +8,7 @@ import {
   swipeCount, activeSwipeIndex, isActiveSwipeAborted, syncActiveSwipe
 } from './chat-swipes.js';
 import { markMessageMemoryEdited } from '../../services/memory-engine.js';
+import { icon } from '../../utils/icons.js';
 
 export async function createNewChat(character) {
   const now = new Date().toISOString();
@@ -53,7 +54,7 @@ function buildActionOptionsPickerHtml(options, selectedNumbers) {
           <span class="action-option-num">${opt.number}.</span>
           <span class="action-option-text">${escapeHtml(opt.text)}</span>
         </button>
-        <button type="button" class="action-option-fill-btn" data-opt-num="${opt.number}" title="抄入输入框编辑">✎</button>
+        <button type="button" class="action-option-fill-btn" data-opt-num="${opt.number}" title="抄入输入框编辑" aria-label="抄入输入框编辑">${icon('edit', { size: 14 })}</button>
       </div>
     `;
   }).join('');
@@ -62,7 +63,7 @@ function buildActionOptionsPickerHtml(options, selectedNumbers) {
     <div class="action-options-picker">
       <div class="action-options-picker-header">
         <span>行动选项</span>
-        <span class="action-options-picker-hint">可多选按顺序组合，点 ✎ 抄入输入框</span>
+        <span class="action-options-picker-hint">可多选按顺序组合，点右侧按钮抄入输入框</span>
       </div>
       <div class="action-options-list">${rows}</div>
     </div>
@@ -92,23 +93,23 @@ export function appendMessage(container, msg, avatarUrl, currentChat, onRefresh,
     const count = swipeCount(msg);
     const swipeAt = activeSwipeIndex(msg);
     const swipeHtml = (count > 1 && onSwipe) ? `
-      <button type="button" class="message-action-btn btn-swipe" data-dir="-1" ${swipeAt <= 0 ? 'disabled' : ''} title="上一稿">◀</button>
+      <button type="button" class="message-action-btn btn-swipe" data-dir="-1" ${swipeAt <= 0 ? 'disabled' : ''} title="上一稿" aria-label="上一稿">${icon('chevronLeft', { size: 14 })}</button>
       <span class="swipe-indicator">${swipeAt + 1}/${count}</span>
-      <button type="button" class="message-action-btn btn-swipe" data-dir="1" ${swipeAt >= count - 1 ? 'disabled' : ''} title="下一稿">▶</button>
+      <button type="button" class="message-action-btn btn-swipe" data-dir="1" ${swipeAt >= count - 1 ? 'disabled' : ''} title="下一稿" aria-label="下一稿">${icon('chevronRight', { size: 14 })}</button>
     ` : '';
     const continueHtml = onContinue
-      ? '<button type="button" class="message-action-btn btn-continue" title="接着这条回复末尾继续往下写（不新开轮次）">⏩ 续写</button>'
+      ? '<button type="button" class="message-action-btn btn-continue" title="接着这条回复末尾继续往下写（不新开轮次）">' + icon('fastForward', { size: 13 }) + '<span>续写</span></button>'
       : '';
-    actionsHtml = `<div class="message-actions">${swipeHtml}${continueHtml}<button type="button" class="message-action-btn btn-refresh" title="再生成一稿，原来的会留下">🔄 刷新</button></div>`;
+    actionsHtml = `<div class="message-actions">${swipeHtml}${continueHtml}<button type="button" class="message-action-btn btn-refresh" title="再生成一稿，原来的会留下">${icon('refresh', { size: 13 })}<span>刷新</span></button></div>`;
   } else if (isUser && isLastMessage && onEditResend) {
-    actionsHtml = `<div class="message-actions"><button type="button" class="message-action-btn btn-edit-resend" title="编辑并重发">✎ 编辑</button></div>`;
+    actionsHtml = `<div class="message-actions"><button type="button" class="message-action-btn btn-edit-resend" title="编辑并重发">${icon('edit', { size: 13 })}<span>编辑</span></button></div>`;
   }
 
   // 中止标记跟当前稿走：翻回被中止的那一稿才显示
   const abortedHtml = isActiveSwipeAborted(msg) ? `<span style="font-size:0.8em; color:#888; margin-left:6px;">⚠ 已中止</span>` : '';
   const _disp = isAssistant ? extractThinkingForDisplay(msg.content) : { thinking: '', body: msg.content };
   const thinkingHtml = (isAssistant && _disp.thinking)
-    ? `<div class="message-thinking collapsed"><button type="button" class="message-thinking-toggle">💭 思考过程（点击展开）</button><div class="message-thinking-body markdown-body">${renderMarkdown(_disp.thinking)}</div></div>`
+    ? `<div class="message-thinking collapsed"><button type="button" class="message-thinking-toggle">${icon('thought', { size: 13 })}<span>思考过程（点击展开）</span></button><div class="message-thinking-body markdown-body">${renderMarkdown(_disp.thinking)}</div></div>`
     : '';
 
   let messageContentHtml = '';
@@ -147,7 +148,8 @@ export function appendMessage(container, msg, avatarUrl, currentChat, onRefresh,
     thinkingToggle.addEventListener('click', (e) => {
       e.stopPropagation();
       thinkingEl.classList.toggle('collapsed');
-      thinkingToggle.textContent = thinkingEl.classList.contains('collapsed') ? '💭 思考过程（点击展开）' : '💭 思考过程（点击收起）';
+      const label = thinkingEl.classList.contains('collapsed') ? '思考过程（点击展开）' : '思考过程（点击收起）';
+      thinkingToggle.innerHTML = `${icon('thought', { size: 13 })}<span>${label}</span>`;
     });
   }
 

@@ -14,6 +14,19 @@
         } else if (t === 'tavern' || t === 'charcoal' || t === 'parchment') {
           document.documentElement.dataset.theme = t;
         }
+        // 外观偏好缓存（界面设置保存时写入）：首屏先套上，避免主题/强调色/栏宽闪烁
+        var rawUi = localStorage.getItem('jiuguan_ui');
+        if (rawUi) {
+          var ui = JSON.parse(rawUi) || {};
+          var root = document.documentElement;
+          if (ui.accent) root.dataset.accent = ui.accent;
+          if (ui.chatFont) root.dataset.chatFont = ui.chatFont;
+          if (ui.bubble) root.dataset.bubble = ui.bubble;
+          var widths = { narrow: '720px', normal: '880px', wide: '1080px', full: '100%' };
+          if (widths[ui.chatWidth]) root.style.setProperty('--chat-max-width', widths[ui.chatWidth]);
+          var lineHeights = { compact: '1.5', normal: '1.65', loose: '1.9' };
+          if (lineHeights[ui.lineHeight]) root.style.setProperty('--chat-line-height', lineHeights[ui.lineHeight]);
+        }
       } catch (e) {}
     })();
   </script>
@@ -34,55 +47,69 @@
   <div id="app">
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
-        <span class="icon">🍺</span>
+        <span class="icon" data-icon="beer" data-icon-size="22"></span>
         <span>酒馆</span>
+      </div>
+      <div class="sidebar-search" id="sidebar-search">
+        <span class="sidebar-search-icon" data-icon="search" data-icon-size="15"></span>
+        <input type="search" class="sidebar-search-input" id="sidebar-search-input" placeholder="搜索角色…" autocomplete="off" spellcheck="false" aria-label="搜索角色">
+        <button type="button" class="sidebar-search-clear hidden" id="sidebar-search-clear" aria-label="清除搜索">✕</button>
       </div>
       <div class="sidebar-section-title">角色卡</div>
       <nav class="sidebar-nav" id="sidebar-characters">
         <!-- 动态插入角色列表 -->
       </nav>
       <div class="sidebar-footer">
-        <div class="sidebar-item" id="btn-new-character">
-          <span>＋</span>
-          <span>新建角色</span>
+        <div class="sidebar-footer-group">
+          <div class="sidebar-section-title">创作</div>
+          <div class="sidebar-item" id="btn-new-character">
+            <span class="sidebar-item-icon" data-icon="plus"></span>
+            <span>新建角色</span>
+          </div>
+          <div class="sidebar-item" id="btn-card-studio">
+            <span class="sidebar-item-icon" data-icon="sparkles"></span>
+            <span>制卡工坊</span>
+          </div>
         </div>
-        <div class="sidebar-item" id="btn-card-studio">
-          <span>✨</span>
-          <span>制卡工坊</span>
+        <div class="sidebar-footer-group">
+          <div class="sidebar-section-title">内容</div>
+          <div class="sidebar-item" id="btn-worldbooks">
+            <span class="sidebar-item-icon" data-icon="globe"></span>
+            <span>世界书库</span>
+          </div>
+          <div class="sidebar-item" id="btn-prompt-library">
+            <span class="sidebar-item-icon" data-icon="book"></span>
+            <span>提示词库</span>
+          </div>
+          <div class="sidebar-item" id="btn-token-stats">
+            <span class="sidebar-item-icon" data-icon="chart"></span>
+            <span>用量统计</span>
+          </div>
         </div>
-        <div class="sidebar-item" id="btn-worldbooks">
-          <span>🌍</span>
-          <span>世界书库</span>
-        </div>
-        <div class="sidebar-item" id="btn-prompt-library">
-          <span>📚</span>
-          <span>提示词库</span>
-        </div>
-        <div class="sidebar-item" id="btn-token-stats">
-          <span>📊</span>
-          <span>用量统计</span>
-        </div>
-        <div class="sidebar-item" id="btn-settings">
-          <span>⚙️</span>
-          <span>API 设置</span>
-        </div>
-        <div class="sidebar-item" id="btn-ui-settings">
-          <span>🎨</span>
-          <span>界面设置</span>
-        </div>
-        <div class="sidebar-item" id="btn-image-settings">
-          <span>🖼</span>
-          <span>插图设置</span>
-        </div>
-        <div class="sidebar-item" id="btn-other-settings">
-          <span>🛠️</span>
-          <span>其他设置</span>
+        <div class="sidebar-footer-group">
+          <div class="sidebar-section-title">设置</div>
+          <div class="sidebar-item" id="btn-settings">
+            <span class="sidebar-item-icon" data-icon="server"></span>
+            <span>API 设置</span>
+          </div>
+          <div class="sidebar-item" id="btn-ui-settings">
+            <span class="sidebar-item-icon" data-icon="palette"></span>
+            <span>界面设置</span>
+          </div>
+          <div class="sidebar-item" id="btn-image-settings">
+            <span class="sidebar-item-icon" data-icon="image"></span>
+            <span>插图设置</span>
+          </div>
+          <div class="sidebar-item" id="btn-other-settings">
+            <span class="sidebar-item-icon" data-icon="sliders"></span>
+            <span>其他设置</span>
+          </div>
         </div>
       </div>
     </aside>
     <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
     <div class="mobile-header" id="mobile-header">
-      <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="打开菜单">☰</button>
+      <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="打开菜单"><span data-icon="menu" data-icon-size="22"></span></button>
       <span class="mobile-title">酒馆</span>
       <span class="mobile-spacer"></span>
     </div>

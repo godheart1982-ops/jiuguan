@@ -79,6 +79,22 @@ test('migrateConfig: 老配置缺省或非法 theme 回退为 tavern，合法 th
   assert.equal(migrateConfig({ ui: { fontSize: 16, theme: 'parchment' } }).ui.theme, 'parchment');
 });
 
+test('migrateConfig: 老配置补齐外观与输入偏好默认值，已填的值不动', () => {
+  const filled = migrateConfig({ ui: { fontSize: 16, theme: 'charcoal' } });
+  assert.equal(filled.ui.chatWidth, 'normal');
+  assert.equal(filled.ui.lineHeight, 'normal');
+  assert.equal(filled.ui.chatFont, 'sans');
+  assert.equal(filled.ui.bubble, 'bubble');
+  assert.equal(filled.ui.accent, 'amber');
+  assert.equal(filled.ui.enterBehavior, 'auto');
+
+  const kept = migrateConfig({ ui: { fontSize: 16, chatWidth: 'narrow', accent: 'blue', enterBehavior: 'newline' } });
+  assert.equal(kept.ui.chatWidth, 'narrow');
+  assert.equal(kept.ui.accent, 'blue');
+  assert.equal(kept.ui.enterBehavior, 'newline');
+  assert.equal(kept.ui.chatFont, 'sans'); // 缺失项仍补齐
+});
+
 // ---------- migrateChat ----------
 
 test('migrateChat: 空会话补齐 memory / facts / roundCounter', () => {

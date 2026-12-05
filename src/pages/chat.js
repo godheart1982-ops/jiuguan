@@ -21,6 +21,9 @@ import { normalizeAuthorNote } from '../services/author-note.js';
 import { extractActionOptions, composeActionOptionMessage } from '../services/action-options.js';
 import { beginNewSwipe, activateSwipe, discardInactiveSwipes, syncActiveSwipe, activeSwipeIndex, imagePathsLostByDiscard } from './chat/chat-swipes.js';
 import { turnIdOf, truncateMemoryForResend, emptyMemoryState } from '../services/memory-engine.js';
+import { icon } from '../utils/icons.js';
+import { resolveEnterSends, isCoarsePointer } from '../utils/ui-prefs.js';
+import { draftStorageKey, readDraft, writeDraft, clearDraft } from '../utils/chat-draft.js';
 
 // 会话级未发送草稿暂存（内存 Map，切换角色/世界书/设置后再切回不丢字）
 const chatDrafts = new Map();
@@ -110,7 +113,7 @@ export async function renderChat(container, characterId, chatId) {
       <select class="form-select" id="chat-selector">
         ${chats.map(c => `<option value="${c.id}" ${c.id === currentChat.id ? 'selected' : ''}>${escapeHtml(c.title)}</option>`).join('')}
       </select>
-      <button class="btn btn-ghost btn-icon" id="btn-tools" title="工具">🧭</button>
+      <button class="btn btn-ghost btn-icon" id="btn-tools" title="工具" aria-label="工具">${icon('compass', { size: 18 })}</button>
     </div>
   `;
   chatContainer.appendChild(header);
@@ -121,13 +124,13 @@ export async function renderChat(container, characterId, chatId) {
   toolsPanel.id = 'chat-tools-panel';
   toolsPanel.innerHTML = `
     <div class="chat-tools-grid">
-      <button class="chat-tool-btn" id="btn-memory" title="编辑当前状态与原文记忆">🧠 记忆</button>
-      <button class="chat-tool-btn" id="btn-author-note" title="作者注释：不进记录，按深度插进每次请求">📝 作者注释</button>
-      <button class="chat-tool-btn" id="btn-new-chat" title="新建对话">＋ 新对话</button>
-      <button class="chat-tool-btn" id="btn-refresh-chat" title="刷新当前对话（重新读取最新内容）">🔄 刷新</button>
-      <button class="chat-tool-btn" id="btn-reset-chat" title="重置对话">↺ 重置</button>
-      <button class="chat-tool-btn" id="btn-edit-char" title="编辑角色">✎ 编辑角色</button>
-      <button class="chat-tool-btn chat-tool-danger" id="btn-delete-chat" title="删除当前对话">🗑 删除对话</button>
+      <button class="chat-tool-btn" id="btn-memory" title="编辑当前状态与原文记忆">${icon('layers', { size: 16 })}<span>记忆</span></button>
+      <button class="chat-tool-btn" id="btn-author-note" title="作者注释：不进记录，按深度插进每次请求">${icon('edit', { size: 16 })}<span>作者注释</span></button>
+      <button class="chat-tool-btn" id="btn-new-chat" title="新建对话">${icon('plus', { size: 16 })}<span>新对话</span></button>
+      <button class="chat-tool-btn" id="btn-refresh-chat" title="刷新当前对话（重新读取最新内容）">${icon('refresh', { size: 16 })}<span>刷新</span></button>
+      <button class="chat-tool-btn" id="btn-reset-chat" title="重置对话">${icon('reset', { size: 16 })}<span>重置</span></button>
+      <button class="chat-tool-btn" id="btn-edit-char" title="编辑角色">${icon('edit', { size: 16 })}<span>编辑角色</span></button>
+      <button class="chat-tool-btn chat-tool-danger" id="btn-delete-chat" title="删除当前对话">${icon('trash', { size: 16 })}<span>删除对话</span></button>
     </div>
     <div class="chat-tools-divider"></div>
     <div class="chat-tools-row">
@@ -181,9 +184,10 @@ export async function renderChat(container, characterId, chatId) {
     <div class="chat-input-wrapper">
       <textarea class="chat-input" id="chat-input" placeholder="输入消息..." rows="1"></textarea>
       <div class="chat-input-actions">
-        <button class="btn btn-ghost" id="btn-web-search" title="联网检索（仅用输入框内容）">🔍</button>
-        <button class="btn btn-primary" id="btn-send">发送</button>
-        <button class="btn btn-danger hidden" id="btn-stop">停止</button>
+        <button class="btn btn-ghost btn-icon" id="btn-input-expand" title="展开输入框" aria-label="展开输入框">${icon('maximize', { size: 16 })}</button>
+        <button class="btn btn-ghost" id="btn-web-search" title="联网检索（仅用输入框内容）" aria-label="联网检索">${icon('search', { size: 18 })}</button>
+        <button class="btn btn-primary" id="btn-send">${icon('send', { size: 16 })}<span>发送</span></button>
+        <button class="btn btn-danger hidden" id="btn-stop">${icon('stop', { size: 16 })}<span>停止</span></button>
       </div>
     </div>
     <div class="char-counter" id="chat-input-counter">0 字符</div>
@@ -321,6 +325,7 @@ export async function renderChat(container, characterId, chatId) {
 
   // 事件绑定
   const input = document.getElementById('chat-input');
+  const expandBtn = document.getElementById('btn-input-expand');
   const sendBtn = document.getElementById('btn-send');
   const stopBtn = document.getElementById('btn-stop');
   const webSearchBtn = document.getElementById('btn-web-search');
@@ -434,7 +439,7 @@ export async function renderChat(container, characterId, chatId) {
       return;
     }
     webSearchBtn.disabled = true;
-    const prevTitle = webSearchBtn.textContent;
+    const prevHtml = webSearchBtn.innerHTML;
     webSearchBtn.textContent = '…';
     showMemoryStatus('🔍 正在检索（仅输入框内容）…', 'info');
     try {
@@ -446,11 +451,19 @@ export async function renderChat(container, characterId, chatId) {
       showMemoryStatus('🔍 检索失败：' + ((e && e.message) || e), 'error');
     } finally {
       webSearchBtn.disabled = false;
-      webSearchBtn.textContent = prevTitle;
+      webSearchBtn.innerHTML = prevHtml;
     }
   });
 
   const draftKey = `${characterId}:${currentChat.id}`;
+  const draftLsKey = draftStorageKey(characterId, currentChat.id);
+  const draftStorage = (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })();
 
   function updateScrollBottomBtn() {
     const dist = messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight;
@@ -461,9 +474,17 @@ export async function renderChat(container, characterId, chatId) {
     messagesContainer.scrollTo({ top: messagesContainer.scrollHeight, behavior: 'smooth' });
   });
 
+  const INPUT_MAX_HEIGHT = 240;
+
+  function getInputMaxHeight() {
+    return input.classList.contains('expanded')
+      ? Math.round(window.innerHeight * 0.55)
+      : INPUT_MAX_HEIGHT;
+  }
+
   function adjustInputHeight() {
     input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+    input.style.height = Math.min(input.scrollHeight, getInputMaxHeight()) + 'px';
   }
 
   function updateInputCounter() {
@@ -476,8 +497,8 @@ export async function renderChat(container, characterId, chatId) {
     }
   }
 
-  // 恢复本对话未发送草稿
-  const savedDraft = chatDrafts.get(draftKey);
+  // 恢复本对话未发送草稿（内存优先，其次上次运行留在 localStorage 的草稿）
+  const savedDraft = chatDrafts.get(draftKey) || readDraft(draftStorage, draftLsKey);
   if (savedDraft) {
     input.value = savedDraft;
     adjustInputHeight();
@@ -487,16 +508,36 @@ export async function renderChat(container, characterId, chatId) {
   input.addEventListener('input', () => {
     if (input.value) chatDrafts.set(draftKey, input.value);
     else chatDrafts.delete(draftKey);
+    writeDraft(draftStorage, draftLsKey, input.value);
     adjustInputHeight();
     updateInputCounter();
   });
 
+  // 回车行为：桌面默认发送；触屏默认换行（软键盘回车误触发送很常见），可在「界面设置」改
+  const enterSends = resolveEnterSends(
+    appConfig && appConfig.ui ? appConfig.ui.enterBehavior : 'auto',
+    isCoarsePointer()
+  );
+
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendBtn.click();
-    }
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    // 中文输入法选词时的回车（isComposing / keyCode 229）不能当发送
+    if (e.isComposing || e.keyCode === 229) return;
+    if (!enterSends) return;
+    e.preventDefault();
+    sendBtn.click();
   });
+
+  if (expandBtn) {
+    expandBtn.addEventListener('click', () => {
+      const expanded = input.classList.toggle('expanded');
+      expandBtn.innerHTML = icon(expanded ? 'minimize' : 'maximize', { size: 16 });
+      expandBtn.title = expanded ? '收起输入框' : '展开输入框';
+      expandBtn.setAttribute('aria-label', expandBtn.title);
+      adjustInputHeight();
+      input.focus();
+    });
+  }
 
   sendBtn.addEventListener('click', async () => {
     const rawInput = input.value.trim();
@@ -554,6 +595,7 @@ export async function renderChat(container, characterId, chatId) {
     appendMessage(messagesContainer, userMsg, null, currentChat, handleRefresh, renderMessages, handleEditResend, handleSwipe, handleBranch);
     input.value = '';
     chatDrafts.delete(draftKey);
+    clearDraft(draftStorage, draftLsKey);
     input.style.height = 'auto';
     updateInputCounter();
     scrollToBottom(messagesContainer);
@@ -576,6 +618,7 @@ export async function renderChat(container, characterId, chatId) {
     const cur = input.value.trim();
     input.value = cur ? `${cur}\n${optText}` : optText;
     chatDrafts.set(draftKey, input.value);
+    writeDraft(draftStorage, draftLsKey, input.value);
     adjustInputHeight();
     updateInputCounter();
     input.focus();

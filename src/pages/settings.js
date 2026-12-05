@@ -4,3 +4,4 @@ export { renderUiSettingsModal } from './settings/ui-settings.js';
 export { renderOtherSettingsModal } from './settings/other-settings.js';
 export { renderImageSettingsModal } from './settings/image-settings.js';
 export { applyFontSize, applyTheme, normalizeTheme, THEMES } from './settings/settings-shared.js';
+export { applyUiPrefs } from '../utils/ui-prefs.js';

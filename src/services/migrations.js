@@ -174,6 +174,26 @@ const CONFIG_STEPS = [
         config.ui.theme = 'tavern';
       }
     }
+  },
+  {
+    name: 'ui 外观与输入偏好默认值',
+    migrate(config) {
+      if (!config.ui || typeof config.ui !== 'object') config.ui = { fontSize: 14 };
+      // 只补缺失字段；非法值由 normalizeUiPrefs 在应用时回退，不在这里改写用户选择
+      const defaults = {
+        chatWidth: 'normal',
+        lineHeight: 'normal',
+        chatFont: 'sans',
+        bubble: 'bubble',
+        accent: 'amber',
+        enterBehavior: 'auto'
+      };
+      for (const [key, value] of Object.entries(defaults)) {
+        if (config.ui[key] === undefined || config.ui[key] === null) {
+          config.ui[key] = value;
+        }
+      }
+    }
   }
 ];
 
