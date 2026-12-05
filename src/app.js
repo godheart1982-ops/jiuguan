@@ -17,6 +17,7 @@ export const state = {
   currentChatId: null,
   characters: [],
   collapsedGroups: new Set(),
+  collapsedFooterGroups: new Set(),
   sidebarQuery: ''
 };
 
@@ -222,6 +223,34 @@ function render() {
   }
 }
 
+// 底部入口分组折叠（创作 / 内容 / 设置）：状态持久化，默认全部展开
+function applyFooterGroupStates() {
+  document.querySelectorAll('.sidebar-footer-header').forEach((header) => {
+    const group = header.closest('.sidebar-footer-group');
+    if (!group) return;
+    const collapsed = state.collapsedFooterGroups.has(header.dataset.footerGroup);
+    group.classList.toggle('collapsed', collapsed);
+    header.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+}
+
+function persistFooterGroupStates() {
+  getConfig().then(cfg => {
+    cfg.ui = { ...(cfg.ui || {}), collapsedFooterGroups: [...state.collapsedFooterGroups] };
+    return saveConfig(cfg);
+  }).catch(() => {});
+}
+
+document.querySelectorAll('.sidebar-footer-header').forEach((header) => {
+  header.addEventListener('click', () => {
+    const key = header.dataset.footerGroup;
+    if (state.collapsedFooterGroups.has(key)) state.collapsedFooterGroups.delete(key);
+    else state.collapsedFooterGroups.add(key);
+    applyFooterGroupStates();
+    persistFooterGroupStates();
+  });
+});
+
 // 侧边栏角色搜索：只重渲染列表，输入框本身在列表之外，焦点不丢
 function setSidebarQuery(value) {
   state.sidebarQuery = value;
@@ -364,6 +393,11 @@ if (sidebarBackdrop) {
     if (config.ui && Array.isArray(config.ui.collapsedGroups)) {
       state.collapsedGroups = new Set(config.ui.collapsedGroups);
     }
+    // 恢复底部入口分组的折叠状态
+    if (config.ui && Array.isArray(config.ui.collapsedFooterGroups)) {
+      state.collapsedFooterGroups = new Set(config.ui.collapsedFooterGroups);
+    }
+    applyFooterGroupStates();
     await refreshCharacters();
     bootLog('refreshCharacters 完成');
     render();

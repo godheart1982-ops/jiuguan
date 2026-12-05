@@ -28,6 +28,9 @@ import { draftStorageKey, readDraft, writeDraft, clearDraft } from '../utils/cha
 // 会话级未发送草稿暂存（内存 Map，切换角色/世界书/设置后再切回不丢字）
 const chatDrafts = new Map();
 
+// 输入框展开高度依赖窗口高度；同一时刻只保留一个 resize 监听，避免每次渲染聊天页叠加
+let activeResizeHandler = null;
+
 export async function renderChat(container, characterId, chatId) {
   container.innerHTML = '';
 
@@ -475,16 +478,25 @@ export async function renderChat(container, characterId, chatId) {
   });
 
   const INPUT_MAX_HEIGHT = 240;
+  const INPUT_EXPANDED_RATIO = 0.55; // 与 styles.css 的 .chat-input.expanded max-height 保持一致
+  const INPUT_EXPANDED_MIN_RATIO = 0.7; // 展开时至少给到上限的 70%，短文本也能看出展开效果
 
   function getInputMaxHeight() {
     return input.classList.contains('expanded')
-      ? Math.round(window.innerHeight * 0.55)
+      ? Math.round(window.innerHeight * INPUT_EXPANDED_RATIO)
       : INPUT_MAX_HEIGHT;
   }
 
   function adjustInputHeight() {
+    const max = getInputMaxHeight();
+    const expanded = input.classList.contains('expanded');
     input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, getInputMaxHeight()) + 'px';
+    const natural = input.scrollHeight;
+    // 展开模式：内容不足也要撑到最小展开高度；收起模式：按内容高度，封顶 240px
+    const target = expanded
+      ? Math.max(Math.min(natural, max), Math.round(max * INPUT_EXPANDED_MIN_RATIO))
+      : Math.min(natural, max);
+    input.style.height = target + 'px';
   }
 
   function updateInputCounter() {
@@ -536,8 +548,17 @@ export async function renderChat(container, characterId, chatId) {
       expandBtn.setAttribute('aria-label', expandBtn.title);
       adjustInputHeight();
       input.focus();
+      // 展开后把光标放到末尾，方便接着写
+      if (expanded) input.setSelectionRange(input.value.length, input.value.length);
     });
   }
+
+  // 窗口尺寸变化会影响展开高度上限，重新算一次（先摘掉上一次渲染留下的监听）
+  if (activeResizeHandler) window.removeEventListener('resize', activeResizeHandler);
+  activeResizeHandler = () => {
+    if (input.classList.contains('expanded')) adjustInputHeight();
+  };
+  window.addEventListener('resize', activeResizeHandler);
 
   sendBtn.addEventListener('click', async () => {
     const rawInput = input.value.trim();
@@ -596,7 +617,7 @@ export async function renderChat(container, characterId, chatId) {
     input.value = '';
     chatDrafts.delete(draftKey);
     clearDraft(draftStorage, draftLsKey);
-    input.style.height = 'auto';
+    adjustInputHeight(); // 发送后清空内容，但保留用户当前的展开/收起状态
     updateInputCounter();
     scrollToBottom(messagesContainer);
     await saveChat(currentChat);

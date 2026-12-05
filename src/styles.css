@@ -607,8 +607,52 @@ body {
   margin-top: 8px;
 }
 
-.sidebar-footer .sidebar-section-title {
-  margin: 4px 10px 2px;
+/* 底部入口分组折叠头：点标题收起/展开，箭头随 aria-expanded 旋转 */
+.sidebar-footer-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 2px 0 1px;
+  padding: 5px 10px 3px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.sidebar-footer-header:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.sidebar-footer-caret {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  transition: transform 0.18s ease;
+}
+
+.sidebar-footer-header[aria-expanded="true"] .sidebar-footer-caret {
+  transform: rotate(90deg);
+}
+
+.sidebar-footer-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar-footer-group.collapsed .sidebar-footer-items {
+  display: none;
 }
 
 

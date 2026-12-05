@@ -60,8 +60,12 @@
         <!-- 动态插入角色列表 -->
       </nav>
       <div class="sidebar-footer">
-        <div class="sidebar-footer-group">
-          <div class="sidebar-section-title">创作</div>
+        <div class="sidebar-footer-group" data-footer-group="create">
+          <button type="button" class="sidebar-footer-header" data-footer-group="create" aria-expanded="true">
+            <span>创作</span>
+            <span class="sidebar-footer-caret" data-icon="chevronRight" data-icon-size="12"></span>
+          </button>
+          <div class="sidebar-footer-items">
           <div class="sidebar-item" id="btn-new-character">
             <span class="sidebar-item-icon" data-icon="plus"></span>
             <span>新建角色</span>
@@ -69,10 +73,15 @@
           <div class="sidebar-item" id="btn-card-studio">
             <span class="sidebar-item-icon" data-icon="sparkles"></span>
             <span>制卡工坊</span>
+            </div>
           </div>
         </div>
-        <div class="sidebar-footer-group">
-          <div class="sidebar-section-title">内容</div>
+        <div class="sidebar-footer-group" data-footer-group="content">
+          <button type="button" class="sidebar-footer-header" data-footer-group="content" aria-expanded="true">
+            <span>内容</span>
+            <span class="sidebar-footer-caret" data-icon="chevronRight" data-icon-size="12"></span>
+          </button>
+          <div class="sidebar-footer-items">
           <div class="sidebar-item" id="btn-worldbooks">
             <span class="sidebar-item-icon" data-icon="globe"></span>
             <span>世界书库</span>
@@ -84,10 +93,15 @@
           <div class="sidebar-item" id="btn-token-stats">
             <span class="sidebar-item-icon" data-icon="chart"></span>
             <span>用量统计</span>
+            </div>
           </div>
         </div>
-        <div class="sidebar-footer-group">
-          <div class="sidebar-section-title">设置</div>
+        <div class="sidebar-footer-group" data-footer-group="settings">
+          <button type="button" class="sidebar-footer-header" data-footer-group="settings" aria-expanded="true">
+            <span>设置</span>
+            <span class="sidebar-footer-caret" data-icon="chevronRight" data-icon-size="12"></span>
+          </button>
+          <div class="sidebar-footer-items">
           <div class="sidebar-item" id="btn-settings">
             <span class="sidebar-item-icon" data-icon="server"></span>
             <span>API 设置</span>
@@ -103,6 +117,7 @@
           <div class="sidebar-item" id="btn-other-settings">
             <span class="sidebar-item-icon" data-icon="sliders"></span>
             <span>其他设置</span>
+            </div>
           </div>
         </div>
       </div>
