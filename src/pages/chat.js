@@ -192,8 +192,8 @@ export async function renderChat(container, characterId, chatId) {
         <button class="btn btn-primary" id="btn-send">${icon('send', { size: 16 })}<span>发送</span></button>
         <button class="btn btn-danger hidden" id="btn-stop">${icon('stop', { size: 16 })}<span>停止</span></button>
       </div>
+      <div class="char-counter" id="chat-input-counter">0 字符</div>
     </div>
-    <div class="char-counter" id="chat-input-counter">0 字符</div>
   `;
   chatContainer.appendChild(inputArea);
   container.appendChild(chatContainer);

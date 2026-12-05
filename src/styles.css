@@ -1684,10 +1684,17 @@ body {
   border-top: none;
 }
 
+/* 输入行：桌面 = 输入框 + 按钮同一行，计数器在下方右对齐；
+   手机（见移动端适配）= 输入框独占一行，计数器与按钮并成第二行 */
 .chat-input-wrapper {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "input actions"
+    "counter counter";
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: end;
 }
 
 .chat-input-actions #btn-web-search {
@@ -1697,7 +1704,9 @@ body {
 }
 
 .chat-input {
-  flex: 1;
+  grid-area: input;
+  width: 100%;
+  min-width: 0;
   min-height: 44px;
   max-height: 240px;
   padding: 11px 18px;
@@ -1724,8 +1733,14 @@ body {
 }
 
 .chat-input-actions {
+  grid-area: actions;
   display: flex;
   gap: 8px;
+}
+
+.chat-input-wrapper .char-counter {
+  grid-area: counter;
+  margin-top: 0;
 }
 
 .chat-input-actions .btn {
@@ -3200,13 +3215,51 @@ body {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
-  .chat-input-wrapper {
-    gap: 8px;
-  }
-
   .chat-input {
     min-height: 42px;
     padding: 10px 14px;
+  }
+
+  /* 输入区两行布局：输入框独占整行；计数器与按钮并成第二行（原来三枚按钮挤在输入框右侧） */
+  .chat-input-wrapper {
+    grid-template-areas:
+      "input input"
+      "counter actions";
+    column-gap: 8px;
+    row-gap: 8px;
+    align-items: center;
+  }
+
+  .chat-input-wrapper .char-counter {
+    text-align: left;
+  }
+
+  /* 空输入时不显示计数，减少噪音 */
+  .chat-input-wrapper .char-counter:not(.has-content) {
+    display: none;
+  }
+
+  /* 触屏按钮收紧：图标按钮固定 40×40（热区够用，不再被桌面 20px 内边距撑大），发送/停止保留文字 */
+  .chat-input-actions {
+    gap: 6px;
+  }
+
+  .chat-input-actions .btn {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 20px;
+  }
+
+  .chat-input-actions #btn-send,
+  .chat-input-actions #btn-stop {
+    padding: 0 14px;
+  }
+
+  .chat-input-actions #btn-web-search {
+    min-width: 40px;
+    padding: 0;
+    font-size: 1rem;
   }
 
   .btn {
