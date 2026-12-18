@@ -1166,6 +1166,19 @@ body {
   overflow-y: auto;
 }
 
+/* 角色模块：分区合计与每块字数 */
+.form-section-title-count {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.role-module-count {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .card-token-estimate {
   background: var(--bg-primary);
   border: 1px solid var(--border);

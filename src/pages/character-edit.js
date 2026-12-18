@@ -137,12 +137,12 @@ export async function renderCharacterEdit(container, characterId) {
       <div class="form-hint">选填。注入时位于所有角色模块之前；世界观集中写这里，避免和角色设定重复。</div>
     </div>
 
-    <div class="form-section">
-      <div class="form-section-title">角色模块</div>
+    <details class="form-section" id="role-module-section" open>
+      <summary class="form-section-title">角色模块<span class="form-section-title-count" id="role-module-total"></span></summary>
       <div class="form-hint" style="margin-bottom: 8px;">选填；模拟器母卡、纯世界卡等不需要预制角色的卡可整体留空。每个角色一块设定，姓名直接写在设定文本里；<b>主角放第一块</b>，剧情里出现的重要新角色随时添加，下一轮请求即带上完整人格。全部模块每轮常驻注入（顺序：背景设定 → 各角色模块）。主角写法见《角色卡模板.txt》，配角精简写法见《配角卡模板.txt》。老卡的角色描述已自动并入第一块。</div>
       <div id="role-module-list"></div>
       <button class="btn btn-ghost btn-small" id="btn-role-module-add" type="button">＋ 添加角色</button>
-    </div>
+    </details>
 
     <div class="form-group">
       <label class="form-label">不在场重要NPC（可选）</label>
@@ -284,6 +284,7 @@ export async function renderCharacterEdit(container, characterId) {
 
   // ---------- 世界书：绑定库 + 本卡条目 ----------
   document.getElementById('btn-goto-worldbook-lib').addEventListener('click', () => {
+    if (hasUnsavedChanges() && !confirm('有未保存的修改，确定放弃并离开吗？')) return;
     navigate('worldbooks');
   });
 
@@ -607,11 +608,27 @@ export async function renderCharacterEdit(container, characterId) {
   // ---------- 角色模块编辑（每个角色一块设定文本，姓名写在文本里；老卡 description/subCharacters 由 getCharacterModules 惰性并入；change 时回写，空块在保存时过滤） ----------
   const roleModuleEdit = getCharacterModules(character);
   const roleModuleListEl = document.getElementById('role-module-list');
+  const roleModuleTotalEl = document.getElementById('role-module-total');
+  // 每块字数 + 分区合计：折叠起来时也能从标题看出这块卡有多重
+  function updateRoleModuleCounts() {
+    let total = 0;
+    roleModuleListEl.querySelectorAll('.role-module-count').forEach((countEl) => {
+      const text = roleModuleEdit[Number(countEl.dataset.idx)] || '';
+      total += text.length;
+      countEl.textContent = `${text.length} 字`;
+    });
+    if (roleModuleTotalEl) {
+      roleModuleTotalEl.textContent = roleModuleEdit.length
+        ? `（${roleModuleEdit.length} 个 · 共 ${total} 字）`
+        : '（暂无）';
+    }
+  }
   function renderRoleModules() {
     roleModuleListEl.innerHTML = roleModuleEdit.map((text, i) => `
       <div class="memory-card" style="margin-bottom: 8px;">
         <div class="memory-card-header">
           <span style="flex: 1; font-size: 0.9rem; font-weight: 600;">角色 ${i + 1}${i === 0 ? '（主角）' : ''}</span>
+          <span class="role-module-count" data-idx="${i}">${(text || '').length} 字</span>
           <button class="btn btn-ghost btn-small role-module-up" data-idx="${i}" ${i === 0 ? 'disabled' : ''} type="button" title="上移">↑</button>
           <button class="btn btn-ghost btn-small role-module-down" data-idx="${i}" ${i === roleModuleEdit.length - 1 ? 'disabled' : ''} type="button" title="下移">↓</button>
           <button class="btn btn-ghost btn-small role-module-expand" data-idx="${i}" type="button">⛶ 展开编辑</button>
@@ -619,10 +636,12 @@ export async function renderCharacterEdit(container, characterId) {
         </div>
         <textarea class="form-textarea role-module-content" data-idx="${i}" rows="5" placeholder="这个角色的完整设定：一句话核心、基础信息、声音与台词样本、习惯怪癖、矛盾反差、情景反应、人际关系与好感推进规则等。">${escapeHtml(text)}</textarea>
       </div>`).join('');
+    updateRoleModuleCounts();
     roleModuleListEl.querySelectorAll('.role-module-content').forEach((el) => {
       attachCharCounter(el);
       const syncModuleText = () => {
         roleModuleEdit[Number(el.dataset.idx)] = el.value;
+        updateRoleModuleCounts();
         updateContextTokenEstimate();
       };
       el.addEventListener('input', syncModuleText);
@@ -756,10 +775,63 @@ export async function renderCharacterEdit(container, characterId) {
   form.addEventListener('change', updateContextTokenEstimate);
   updateContextTokenEstimate();
 
+  // ---------- 未保存修改检测：取消 / 离开前提示，避免长表单误触丢内容 ----------
+  // 与保存时读取的字段一一对应，用快照比对，不侵入各个输入框的处理函数
+  const collectDirtySignature = () => JSON.stringify({
+    name: document.getElementById('input-name').value,
+    group: document.getElementById('input-group').value,
+    greeting: document.getElementById('input-greeting').value,
+    background: document.getElementById('input-background').value,
+    modules: roleModuleEdit,
+    offscreenRoles: document.getElementById('input-offscreen-roles').value,
+    thinkingFormat: document.getElementById('input-thinking-format').value,
+    outputFormat: document.getElementById('input-output-format').value,
+    thinkingPresetId: document.getElementById('input-thinking-preset').value,
+    outputFormatPresetId: document.getElementById('input-output-preset').value,
+    mainControlName: document.getElementById('input-main-control-name').value,
+    mainControlDescription: document.getElementById('input-main-control-description').value,
+    creator: document.getElementById('input-creator').value,
+    tags: document.getElementById('input-tags').value,
+    enableRandomNarrative: document.getElementById('input-enable-random-narrative').checked,
+    worldBookEnabled: document.getElementById('input-worldbook-enabled').checked,
+    worldBookScanDepth: document.getElementById('input-worldbook-scan-depth').value,
+    worldBookCase: document.getElementById('input-worldbook-case').checked,
+    worldBookRecursion: document.getElementById('input-worldbook-recursion').value,
+    worldBookIgnoreStatus: document.getElementById('input-worldbook-ignore-status').checked,
+    boundBookIds: [...document.querySelectorAll('.wb-bind-cb:checked')].map((el) => el.dataset.id).filter(Boolean).sort(),
+    entries: worldBookEdit.entries,
+    avatarChanged: Boolean(pendingAvatarBase64)
+  });
+  const initialSignature = collectDirtySignature();
+  const hasUnsavedChanges = () => {
+    try {
+      return collectDirtySignature() !== initialSignature;
+    } catch {
+      return false;
+    }
+  };
+
   // 取消
   document.getElementById('btn-cancel').addEventListener('click', () => {
+    if (hasUnsavedChanges() && !confirm('有未保存的修改，确定放弃并离开吗？')) return;
     navigate('home');
   });
+
+  // 关窗口 / 刷新前兜底；同一时间只保留本页的监听
+  // （旧页面的闭包状态已过期，留在 window 上会拿旧数据误判成"有改动"）
+  const beforeUnloadGuard = (e) => {
+    if (!document.getElementById('btn-save')) {
+      window.removeEventListener('beforeunload', beforeUnloadGuard);
+      if (activeBeforeUnloadGuard === beforeUnloadGuard) activeBeforeUnloadGuard = null;
+      return;
+    }
+    if (!hasUnsavedChanges()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
+  if (activeBeforeUnloadGuard) window.removeEventListener('beforeunload', activeBeforeUnloadGuard);
+  activeBeforeUnloadGuard = beforeUnloadGuard;
+  window.addEventListener('beforeunload', beforeUnloadGuard);
 
   // 保存
   document.getElementById('btn-save').addEventListener('click', async () => {
@@ -834,3 +906,6 @@ function escapeHtml(text) {
   div.textContent = text;
   return div.innerHTML;
 }
+
+// 编辑页关闭前兜底监听：只保留最近一次进入编辑页注册的那个
+let activeBeforeUnloadGuard = null;
