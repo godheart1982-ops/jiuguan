@@ -48,9 +48,9 @@ export async function renderImageSettingsModal() {
         <button class="btn btn-ghost btn-icon" id="btn-close-image-settings">✕</button>
       </div>
       <div class="modal-body">
-        <div class="form-section">
-          <div class="form-section-title">插图与生图</div>
-<div class="form-group">
+        <details class="form-section" id="section-image-basic" open>
+          <summary class="form-section-title">插图与生图</summary>
+          <div class="form-group">
             <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
               <input type="checkbox" id="setting-image-enabled" ${ui.imageEnabled === true ? 'checked' : ''}>
               <span>插图功能（AI 回复中自动生成场景插图）</span>
@@ -80,6 +80,10 @@ export async function renderImageSettingsModal() {
             </select>
             <div class="form-hint">仅影响 pollinations 在线图：点击加载=图片显示为占位按钮，点击才加载；完全隐藏=只显示一行提示文字。Seedream 本地图始终自动显示。</div>
           </div>
+        </details>
+
+        <details class="form-section" id="section-image-provider-config">
+          <summary class="form-section-title">生图服务配置</summary>
           <div id="group-pollinations-config">
             <div class="form-group">
               <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: normal;">
@@ -296,6 +300,10 @@ export async function renderImageSettingsModal() {
               <div class="form-hint">仅上传了角色外貌参考图且使用 gpt-image 系列时生效；默认 high 锁紧五官，发型与服装靠提示词按剧情重绘。</div>
             </div>
           </div>
+        </details>
+
+        <details class="form-section" id="section-image-prompt">
+          <summary class="form-section-title">人物模式与提示词</summary>
           <div id="group-paid-common">
             <div class="form-group" id="group-grok-person-mode">
               <label class="form-label">人物模式（仅 Grok / 手动）</label>
@@ -323,9 +331,14 @@ export async function renderImageSettingsModal() {
                 <button class="btn btn-ghost" id="btn-grok-outfit-reset">↺ 恢复默认（1 条）</button>
               </div>
             </div>
+          </div>
+        </details>
+
+        <details class="form-section" id="section-image-test">
+          <summary class="form-section-title">测试生图</summary>
             <div class="form-group" id="group-test-image">
               <div class="form-label-with-action">
-                <label class="form-label">测试生图</label>
+                <label class="form-label">测试提示词</label>
                 <button class="btn btn-ghost btn-small" id="btn-edit-test-prompt">⛶ 展开编辑</button>
               </div>
               <textarea class="form-input" id="setting-seedream-test-prompt" rows="3" placeholder="留空点「测试生图」会自动调用副 API 随机生成一段画面描述并出图；也可以先点「副 API 随机出词」预览或手动修改"></textarea>
@@ -345,8 +358,7 @@ export async function renderImageSettingsModal() {
               </div>
               <img id="seedream-test-result" class="seedream-test-result" style="display: none; cursor: zoom-in;" alt="测试生成结果" title="点击查看大图">
             </div>
-          </div>
-        </div>
+        </details>
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost" id="btn-cancel-image-settings">取消</button>
@@ -370,6 +382,9 @@ export async function renderImageSettingsModal() {
   const pollinationsConfigGroup = document.getElementById('group-pollinations-config');
   const grokConfigGroup = document.getElementById('group-grok-config');
   const paidCommonGroup = document.getElementById('group-paid-common');
+  const providerConfigSection = document.getElementById('section-image-provider-config');
+  const promptSection = document.getElementById('section-image-prompt');
+  const testImageSection = document.getElementById('section-image-test');
   const composePromptEl = document.getElementById('setting-seedream-compose-prompt');
   const grokPersonModeEl = document.getElementById('setting-grok-person-mode');
   // compose 三槽独立存储：严格版（Seedream/万相/Gemini/OpenAI 共用）、Grok 单人、Grok 双人
@@ -444,6 +459,11 @@ export async function renderImageSettingsModal() {
     document.getElementById('group-grok-forced-outfit').style.display = isGrokLike ? '' : 'none';
     document.getElementById('group-test-image').style.display = (isStrict || isGrok || isGrokWeb) ? '' : 'none';
     document.getElementById('group-test-ref-image').style.display = (isOpenAI || isGrok || isGrokWeb) ? '' : 'none';
+    // 折叠分区整体显隐：内部没有可见子项时隐藏整块，避免出现空标题
+    const hasProviderConfig = isFree || isSeedream || isGemini || isWanx || isOpenAI || isGrok || isGrokWeb;
+    providerConfigSection.style.display = hasProviderConfig ? '' : 'none';
+    promptSection.style.display = (isStrict || isGrokLike) ? '' : 'none';
+    testImageSection.style.display = (isStrict || isGrok || isGrokWeb) ? '' : 'none';
   };
   imageEnabledEl.addEventListener('change', syncImageGroups);
   imageProviderEl.addEventListener('change', () => {
