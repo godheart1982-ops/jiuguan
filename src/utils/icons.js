@@ -30,6 +30,7 @@ const PATHS = {
   chevronUp: '<path d="M18 15l-6-6-6 6"/>',
   arrowDown: '<path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/>',
   menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
   x: '<path d="M18 6L6 18M6 6l12 12"/>',
