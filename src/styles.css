@@ -2078,6 +2078,83 @@ body {
   gap: 10px;
 }
 
+/* ---------- 弹窗宽度分档 ---------- */
+
+/* 内容多的设置页（API / 插图）用 720px 档，其余保持 540px */
+.modal.modal-wide {
+  width: 720px;
+}
+
+/* ---------- 设置中心（标签页 + 搜索） ---------- */
+
+.settings-center-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 20px 0;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.settings-center-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-center-tab:hover {
+  color: var(--text-primary);
+}
+
+.settings-center-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.settings-center-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.settings-center-search .form-input {
+  flex: 1;
+}
+
+.settings-center-search-count {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* 搜索过滤只隐藏不匹配项，不覆盖设置页自己管理的 inline display */
+.settings-center-body .search-hidden {
+  display: none !important;
+}
+
+.settings-center-loading,
+.settings-center-error {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.settings-center-error {
+  color: var(--danger);
+}
+
 /* ---------- 滚动条 ---------- */
 
 ::-webkit-scrollbar {
@@ -3367,6 +3444,23 @@ body {
     max-height: 92dvh;
     border-radius: 18px 18px 0 0;
     border-bottom: none;
+  }
+
+  .modal.modal-wide {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .settings-center-tabs {
+    padding: 6px 12px 0;
+  }
+
+  .settings-center-tab {
+    padding: 8px 10px;
+  }
+
+  .settings-center-search {
+    padding: 8px 12px;
   }
 
   .modal-footer {

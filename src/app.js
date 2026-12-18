@@ -4,7 +4,7 @@ import { renderCardStudio } from './pages/card-studio.js';
 import { renderChat } from './pages/chat.js';
 import { renderWorldBookManager } from './pages/world-book-manager.js';
 import { renderPromptLibrary } from './pages/prompt-library.js';
-import { renderApiSettingsModal, renderUiSettingsModal, renderOtherSettingsModal, renderImageSettingsModal, applyFontSize, applyTheme, applyUiPrefs } from './pages/settings.js';
+import { renderSettingsCenter, applyFontSize, applyTheme, applyUiPrefs } from './pages/settings.js';
 import { renderTokenStatsModal } from './pages/token-stats.js';
 import { icon, hydrateIcons } from './utils/icons.js';
 import { listCharacters, getAvatarDataUrl, getConfig, saveConfig } from './services/storage.js';
@@ -309,7 +309,7 @@ document.getElementById('btn-token-stats').addEventListener('click', async () =>
 
 document.getElementById('btn-settings').addEventListener('click', async () => {
   try {
-    await renderApiSettingsModal();
+    await renderSettingsCenter('api');
   } catch (error) {
     alert('打开设置失败：' + (error && error.message ? error.message : String(error)));
   } finally {
@@ -319,7 +319,7 @@ document.getElementById('btn-settings').addEventListener('click', async () => {
 
 document.getElementById('btn-ui-settings').addEventListener('click', async () => {
   try {
-    await renderUiSettingsModal();
+    await renderSettingsCenter('ui');
   } catch (error) {
     alert('打开界面设置失败：' + (error && error.message ? error.message : String(error)));
   } finally {
@@ -329,7 +329,7 @@ document.getElementById('btn-ui-settings').addEventListener('click', async () =>
 
 document.getElementById('btn-image-settings').addEventListener('click', async () => {
   try {
-    await renderImageSettingsModal();
+    await renderSettingsCenter('image');
   } catch (error) {
     alert('打开插图设置失败：' + (error && error.message ? error.message : String(error)));
   } finally {
@@ -339,7 +339,7 @@ document.getElementById('btn-image-settings').addEventListener('click', async ()
 
 document.getElementById('btn-other-settings').addEventListener('click', async () => {
   try {
-    await renderOtherSettingsModal();
+    await renderSettingsCenter('other');
   } catch (error) {
     alert('打开设置失败：' + (error && error.message ? error.message : String(error)));
   } finally {
