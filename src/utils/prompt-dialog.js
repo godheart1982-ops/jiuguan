@@ -1,5 +1,7 @@
 // Electron 不支持 window.prompt()，用轻量弹窗替代
 
+import { icon } from './icons.js';
+
 /**
  * @param {{
  *   title?: string,
@@ -38,7 +40,7 @@ export function promptText(opts = {}) {
       <div class="modal" style="width: min(420px, 92vw);">
         <div class="modal-header">
           <h2 style="font-size: 1.05rem; margin: 0;">${escapeHtml(title)}</h2>
-          <button type="button" class="btn btn-ghost btn-icon" id="app-prompt-close">✕</button>
+          <button type="button" class="btn btn-ghost btn-icon" id="app-prompt-close">${icon('x', { size: 16 })}</button>
         </div>
         <div class="modal-body" style="padding-top: 12px;">
           ${message ? `<div class="form-hint" style="margin-bottom: 10px; white-space: pre-wrap;">${escapeHtml(message)}</div>` : ''}

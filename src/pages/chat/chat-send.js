@@ -2,6 +2,7 @@
 // 通过 createSendController(deps) 注入聊天页状态；isGenerating / abortController / 心跳定时器自持于此。
 
 import { getConfig, saveChat, writeChatPing, deleteChatPing } from '../../services/storage.js';
+import { icon } from '../../utils/icons.js';
 import { THINKING_PREFILL, buildMessages } from '../../services/api-messages.js';
 import { resolveCardPrompt } from '../../services/prompt-library.js';
 import { sendChat, sendChatStream } from '../../services/api.js';
@@ -76,13 +77,13 @@ export function createSendController(deps) {
         <div class="modal" style="width: 900px; max-width: 96vw; height: 85vh; max-height: 800px;">
           <div class="modal-header">
             <h2>发送给 AI 的内容预览</h2>
-            <button class="btn btn-ghost btn-icon" id="btn-close-preview">✕</button>
+            <button class="btn btn-ghost btn-icon" id="btn-close-preview">${icon('x', { size: 16 })}</button>
           </div>
           <div class="modal-body" style="display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0;">
             <div class="form-group" style="margin: 16px 20px 0;">
               <div class="form-label-with-action">
                 <label class="form-label">最终 messages（${messages.length} 条 / 约 ${countTokens(JSON.stringify(messages))} tokens）</label>
-                <button class="btn btn-ghost btn-small" id="btn-copy-preview">📋 复制</button>
+                <button class="btn btn-ghost btn-small" id="btn-copy-preview">${icon('copy', { size: 14 })} 复制</button>
               </div>
               <textarea class="form-textarea" id="preview-text" readonly style="height: 60vh; min-height: 280px; font-family: monospace; font-size: 12px;">${escapeHtml(JSON.stringify(messages, null, 2))}</textarea>
             </div>

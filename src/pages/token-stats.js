@@ -4,6 +4,7 @@
  */
 
 import { getTokenStats, saveTokenStats, getConfig, saveConfig } from '../services/storage.js';
+import { icon } from '../utils/icons.js';
 import { summarizeStats } from '../services/token-stats.js';
 
 function fmt(n) {
@@ -61,10 +62,10 @@ export async function renderTokenStatsModal() {
     <div class="modal" style="width: 680px; max-width: 94vw;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-          <button class="btn btn-ghost btn-icon hidden" id="btn-stats-back" title="返回">←</button>
-          <h2 id="stats-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">📊 Token 用量统计</h2>
+          <button class="btn btn-ghost btn-icon hidden" id="btn-stats-back" title="返回">${icon('chevronLeft', { size: 16 })}</button>
+          <h2 id="stats-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${icon('chart', { size: 18, className: 'ui-icon-inline' })} Token 用量统计</h2>
         </div>
-        <button class="btn btn-ghost btn-icon" id="btn-close-stats">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-stats">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body" id="stats-body">
         <div id="stats-main"></div>
@@ -95,7 +96,7 @@ export async function renderTokenStatsModal() {
     mainEl.classList.remove('hidden');
     backBtn.classList.add('hidden');
     clearBtn.classList.remove('hidden');
-    titleEl.textContent = '📊 Token 用量统计';
+    titleEl.innerHTML = `${icon('chart', { size: 18, className: 'ui-icon-inline' })} Token 用量统计`;
   });
 
   clearBtn.addEventListener('click', async () => {
@@ -151,7 +152,7 @@ export async function renderTokenStatsModal() {
 
     <div class="stats-section">
       <div class="stats-section-header" data-section="chars">
-        <span class="stats-section-toggle">${collapsed.chars ? '▶' : '▼'}</span>
+        <span class="stats-section-toggle">${icon(collapsed.chars ? 'chevronRight' : 'chevronDown', { size: 14 })}</span>
         <span>按角色累计</span>
       </div>
       <div class="stats-section-body ${collapsed.chars ? 'hidden' : ''}" data-section="chars">
@@ -166,7 +167,7 @@ export async function renderTokenStatsModal() {
 
     <div class="stats-section">
       <div class="stats-section-header" data-section="models">
-        <span class="stats-section-toggle">${collapsed.models ? '▶' : '▼'}</span>
+        <span class="stats-section-toggle">${icon(collapsed.models ? 'chevronRight' : 'chevronDown', { size: 14 })}</span>
         <span>按模型累计</span>
       </div>
       <div class="stats-section-body ${collapsed.models ? 'hidden' : ''}" data-section="models">
@@ -181,7 +182,7 @@ export async function renderTokenStatsModal() {
 
     <div class="stats-section">
       <div class="stats-section-header" data-section="days">
-        <span class="stats-section-toggle">${collapsed.days ? '▶' : '▼'}</span>
+        <span class="stats-section-toggle">${icon(collapsed.days ? 'chevronRight' : 'chevronDown', { size: 14 })}</span>
         <span>最近 14 天</span>
       </div>
       <div class="stats-section-body ${collapsed.days ? 'hidden' : ''}" data-section="days">
@@ -202,7 +203,7 @@ export async function renderTokenStatsModal() {
       const body = mainEl.querySelector(`.stats-section-body[data-section="${section}"]`);
       const toggle = header.querySelector('.stats-section-toggle');
       const isCollapsed = body.classList.toggle('hidden');
-      toggle.textContent = isCollapsed ? '▶' : '▼';
+      toggle.innerHTML = icon(isCollapsed ? 'chevronRight' : 'chevronDown', { size: 14 });
 
       const cfg = await getConfig();
       if (!cfg.ui) cfg.ui = {};

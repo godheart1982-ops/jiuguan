@@ -2,6 +2,7 @@
 // + 已有卡增量追加角色/世界书 + 一键建通用模拟器卡（v1.2）
 
 import { navigate, refreshCharacters, state } from '../app.js';
+import { icon } from '../utils/icons.js';
 import { getConfig, getCharacter, saveCharacter } from '../services/storage.js';
 import { ensurePromptLibrary } from '../services/prompt-library.js';
 import { getCharacterModules } from '../services/card-modules.js';
@@ -232,7 +233,7 @@ export async function renderCardStudio(container) {
     page.innerHTML = `
       <div class="page-header studio-header">
         <div>
-          <h1 class="page-title">✨ 制卡工坊</h1>
+          <h1 class="page-title">${icon('sparkles', { size: 22, className: 'ui-icon-inline' })} 制卡工坊</h1>
           <div class="form-hint" style="margin-top: 4px;">按 v6.1 重要角色 / v2 配角 / v1.2 模拟器规范分步联动生成，自动保存草稿，一键落盘为角色卡</div>
         </div>
         <div class="studio-toolbar">
@@ -244,14 +245,14 @@ export async function renderCardStudio(container) {
             <input type="checkbox" id="studio-inject-bypass" ${studioState.injectBypass !== false ? 'checked' : ''}>
             <span>破甲词</span>
           </label>
-          ${studioState.mode === 'new' ? '<button class="btn btn-ghost btn-small" id="btn-studio-reset" type="button">↺ 清空草稿</button>' : ''}
+          ${studioState.mode === 'new' ? `<button class="btn btn-ghost btn-small" id="btn-studio-reset" type="button">${icon('reset', { size: 14 })} 清空草稿</button>` : ''}
         </div>
       </div>
 
       <div class="studio-mode-tabs">
-        <button type="button" class="btn btn-small ${studioState.mode === 'new' ? 'btn-primary' : 'btn-ghost'}" data-mode="new">🪄 新建联动卡</button>
-        <button type="button" class="btn btn-small ${studioState.mode === 'extend' ? 'btn-primary' : 'btn-ghost'}" data-mode="extend">➕ 已有卡加角色 / 世界书</button>
-        <button type="button" class="btn btn-small ${studioState.mode === 'simulator' ? 'btn-primary' : 'btn-ghost'}" data-mode="simulator">🌍 一键建模拟器卡</button>
+        <button type="button" class="btn btn-small ${studioState.mode === 'new' ? 'btn-primary' : 'btn-ghost'}" data-mode="new">${icon('wand', { size: 14 })} 新建联动卡</button>
+        <button type="button" class="btn btn-small ${studioState.mode === 'extend' ? 'btn-primary' : 'btn-ghost'}" data-mode="extend">${icon('plus', { size: 14 })} 已有卡加角色 / 世界书</button>
+        <button type="button" class="btn btn-small ${studioState.mode === 'simulator' ? 'btn-primary' : 'btn-ghost'}" data-mode="simulator">${icon('globe', { size: 14 })} 一键建模拟器卡</button>
       </div>
 
       <div id="studio-status" class="memory-status hidden"></div>
@@ -406,14 +407,14 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-one-liner" type="text" value="${escapeHtml(d.oneLiner)}" placeholder="例如：重庆写实都市，男主刚进红圈律所实习，同时被外冷内热的带教女合伙人和同组毒舌女同事卷进职场与情感拉扯">
           </div>
           <div class="studio-action-row" style="margin-bottom: 12px;">
-            <button type="button" class="btn btn-ghost" id="btn-expand-concept">✨ 一句话扩写为详细开卡灵感</button>
+            <button type="button" class="btn btn-ghost" id="btn-expand-concept">${icon('sparkles', { size: 14 })} 一句话扩写为详细开卡灵感</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-concept">停止</button>
           </div>
 
           <div class="form-group">
             <div class="form-label-with-action">
               <label class="form-label">详细开卡灵感与核心要求 *</label>
-              <button type="button" class="btn btn-ghost btn-small" id="btn-big-concept">⛶ 展开编辑</button>
+              <button type="button" class="btn btn-ghost btn-small" id="btn-big-concept">${icon('maximize', { size: 14 })} 展开编辑</button>
             </div>
             <textarea class="form-textarea" id="st-concept" rows="6" placeholder="点击上方「一句话扩写」自动生成，或直接在这里写你的详细开卡灵感、主控起点、想安排的几位重要角色与雷区偏好…">${escapeHtml(d.concept)}</textarea>
           </div>
@@ -425,7 +426,7 @@ export async function renderCardStudio(container) {
             </label>
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-world">✨ 按详细灵感生成背景与主控</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-world">${icon('sparkles', { size: 14 })} 按详细灵感生成背景与主控</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
           </div>
         </div>
@@ -434,7 +435,7 @@ export async function renderCardStudio(container) {
           <div class="form-group">
             <div class="form-label-with-action">
               <label class="form-label">背景设定（舞台 / 社会规则 / 场所）</label>
-              <button type="button" class="btn btn-ghost btn-small" id="btn-big-bg">⛶ 展开编辑</button>
+              <button type="button" class="btn btn-ghost btn-small" id="btn-big-bg">${icon('maximize', { size: 14 })} 展开编辑</button>
             </div>
             <textarea class="form-textarea" id="st-background" rows="6" placeholder="点击上方生成，或手动填写背景设定…">${escapeHtml(d.background)}</textarea>
           </div>
@@ -450,7 +451,7 @@ export async function renderCardStudio(container) {
           </div>
           <div class="studio-nav-footer">
             <span></span>
-            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：生成重要角色 →</button>
+            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：生成重要角色 ${icon('chevronRight', { size: 14 })}</button>
           </div>
         </div>
       `;
@@ -464,7 +465,7 @@ export async function renderCardStudio(container) {
               <div class="studio-sub-card-head">
                 <strong>重要角色 ${idx + 1}：${escapeHtml(title)}（约 ${countTokens(mod)} tokens）</strong>
                 <div style="display:flex;gap:6px;">
-                  <button type="button" class="btn btn-ghost btn-small btn-big-major" data-idx="${idx}">⛶ 大窗</button>
+                  <button type="button" class="btn btn-ghost btn-small btn-big-major" data-idx="${idx}">${icon('maximize', { size: 14 })} 大窗</button>
                   <button type="button" class="btn btn-danger btn-small btn-del-major" data-idx="${idx}">删除</button>
                 </div>
               </div>
@@ -485,9 +486,9 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-major-idea" type="text" value="${escapeHtml(d.majorIdea)}" placeholder="例如：30岁外冷内热的红圈律所女合伙人，短发利落，嘴硬心软 / 或第2位重要角色：毒舌直球的同组女同事">
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-major">✨ 联动生成一名重要角色（v6.2）</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-major">${icon('sparkles', { size: 14 })} 联动生成一名重要角色（v6.2）</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
-            <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-major">＋ 手动添空白重要角色</button>
+            <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-major">${icon('plus', { size: 14 })} 手动添空白重要角色</button>
           </div>
           <textarea class="form-textarea hidden" id="st-major-streaming" rows="10" readonly style="margin-top: 10px;"></textarea>
         </div>
@@ -496,8 +497,8 @@ export async function renderCardStudio(container) {
           <div class="form-section-title" style="margin-top:0;">已添加的重要角色（${d.majorModules.length}）</div>
           <div class="studio-sub-list">${majorCardsHtml}</div>
           <div class="studio-nav-footer">
-            <button type="button" class="btn btn-ghost" id="btn-prev-step">← 上一步</button>
-            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：联动配角 →</button>
+            <button type="button" class="btn btn-ghost" id="btn-prev-step">${icon('chevronLeft', { size: 14 })} 上一步</button>
+            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：联动配角 ${icon('chevronRight', { size: 14 })}</button>
           </div>
         </div>
       `;
@@ -510,7 +511,7 @@ export async function renderCardStudio(container) {
               <div class="studio-sub-card-head">
                 <strong>配角 ${idx + 1}：${escapeHtml(title)}（约 ${countTokens(mod)} tokens）</strong>
                 <div style="display:flex;gap:6px;">
-                  <button type="button" class="btn btn-ghost btn-small btn-big-sub" data-idx="${idx}">⛶ 大窗</button>
+                  <button type="button" class="btn btn-ghost btn-small btn-big-sub" data-idx="${idx}">${icon('maximize', { size: 14 })} 大窗</button>
                   <button type="button" class="btn btn-danger btn-small btn-del-sub" data-idx="${idx}">删除</button>
                 </div>
               </div>
@@ -531,9 +532,9 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-sub-idea" type="text" value="${escapeHtml(d.supportingIdea)}" placeholder="例如：律所行政，27岁，外热内冷、爱八卦但守口如瓶">
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-sub">✨ 联动生成一名配角（v2.1）</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-sub">${icon('sparkles', { size: 14 })} 联动生成一名配角（v2.1）</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
-            <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-sub">＋ 手动添空白配角</button>
+            <button type="button" class="btn btn-ghost btn-small" id="btn-add-blank-sub">${icon('plus', { size: 14 })} 手动添空白配角</button>
           </div>
           <textarea class="form-textarea hidden" id="st-sub-streaming" rows="8" readonly style="margin-top: 10px;"></textarea>
         </div>
@@ -542,8 +543,8 @@ export async function renderCardStudio(container) {
           <div class="form-section-title" style="margin-top:0;">已添加的联动配角（${d.supportingModules.length}）</div>
           <div class="studio-sub-list">${subCardsHtml}</div>
           <div class="studio-nav-footer">
-            <button type="button" class="btn btn-ghost" id="btn-prev-step">← 上一步</button>
-            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：开场白与世界书 →</button>
+            <button type="button" class="btn btn-ghost" id="btn-prev-step">${icon('chevronLeft', { size: 14 })} 上一步</button>
+            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：开场白与世界书 ${icon('chevronRight', { size: 14 })}</button>
           </div>
         </div>
       `;
@@ -569,9 +570,9 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-opening-note" type="text" value="${escapeHtml(d.openingNote)}" placeholder="例如：周五下班下雨的律所门口 / 第一次面试见面">
           </div>
           <div class="studio-action-row">
-            <button type="button" class="btn btn-primary" id="btn-gen-opening">${d.greeting ? '🔄 重新生成开场白' : '✨ 联动生成开场白'}</button>
+            <button type="button" class="btn btn-primary" id="btn-gen-opening">${d.greeting ? `${icon('refresh', { size: 14 })} 重新生成开场白` : `${icon('sparkles', { size: 14 })} 联动生成开场白`}</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-step">停止</button>
-            <button type="button" class="btn btn-ghost btn-small" id="btn-big-opening">⛶ 大窗编辑</button>
+            <button type="button" class="btn btn-ghost btn-small" id="btn-big-opening">${icon('maximize', { size: 14 })} 大窗编辑</button>
           </div>
           <div class="form-group" style="margin-top: 10px;">
             <textarea class="form-textarea" id="st-greeting" rows="8" placeholder="点击上方联动生成开场白，或手动撰写…">${escapeHtml(d.greeting)}</textarea>
@@ -584,13 +585,13 @@ export async function renderCardStudio(container) {
             <input class="form-input" id="st-wb-idea" type="text" value="${escapeHtml(d.worldbookIdea)}" placeholder="可选：指定想拆成世界书的势力、地点或旧事；留空自动提炼">
           </div>
           <div class="studio-action-row" style="margin-bottom: 10px;">
-            <button type="button" class="btn btn-ghost" id="btn-gen-wb">✨ 提炼联动世界书条目</button>
+            <button type="button" class="btn btn-ghost" id="btn-gen-wb">${icon('sparkles', { size: 14 })} 提炼联动世界书条目</button>
             <button type="button" class="btn btn-danger hidden" id="btn-stop-wb">停止</button>
           </div>
           <div class="studio-sub-list">${wbHtml}</div>
           <div class="studio-nav-footer">
-            <button type="button" class="btn btn-ghost" id="btn-prev-step">← 上一步</button>
-            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：确认并一键建卡 →</button>
+            <button type="button" class="btn btn-ghost" id="btn-prev-step">${icon('chevronLeft', { size: 14 })} 上一步</button>
+            <button type="button" class="btn btn-primary" id="btn-next-step">下一步：确认并一键建卡 ${icon('chevronRight', { size: 14 })}</button>
           </div>
         </div>
       `;
@@ -650,16 +651,16 @@ export async function renderCardStudio(container) {
           </div>
 
           <div class="studio-nav-footer">
-            <button type="button" class="btn btn-ghost" id="btn-prev-step">← 上一步</button>
-            <button type="button" class="btn btn-primary" id="btn-save-new-card">🚀 一键保存为角色卡</button>
+            <button type="button" class="btn btn-ghost" id="btn-prev-step">${icon('chevronLeft', { size: 14 })} 上一步</button>
+            <button type="button" class="btn btn-primary" id="btn-save-new-card">${icon('rocket', { size: 14 })} 一键保存为角色卡</button>
           </div>
 
           ${studioState.lastCreatedCardId ? `
             <div class="studio-success-banner">
               <span>✅ 角色卡已写入程序！无需手动复制，可直接开玩或微调：</span>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                <button type="button" class="btn btn-primary btn-small" id="btn-goto-chat">💬 立即开始聊天</button>
-                <button type="button" class="btn btn-ghost btn-small" id="btn-goto-edit">✏️ 去卡编辑页微调</button>
+                <button type="button" class="btn btn-primary btn-small" id="btn-goto-chat">${icon('message', { size: 14 })} 立即开始聊天</button>
+                <button type="button" class="btn btn-ghost btn-small" id="btn-goto-edit">${icon('edit', { size: 14 })} 去卡编辑页微调</button>
               </div>
             </div>
           ` : ''}
@@ -1108,7 +1109,7 @@ export async function renderCardStudio(container) {
       </div>
 
       <div class="studio-card">
-        <div class="form-section-title" style="margin-top:0;">➕ 追加联动角色</div>
+        <div class="form-section-title" style="margin-top:0;">${icon('plus', { size: 16, className: 'ui-icon-inline' })} 追加联动角色</div>
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">新角色规格</label>
@@ -1123,7 +1124,7 @@ export async function renderCardStudio(container) {
           </div>
         </div>
         <div class="studio-action-row">
-          <button type="button" class="btn btn-primary" id="btn-ext-gen-sub">✨ 联动生成${studioState.extendRoleKind === 'major' ? '重要角色（v6.1）' : '配角（v2）'}</button>
+          <button type="button" class="btn btn-primary" id="btn-ext-gen-sub">${icon('sparkles', { size: 14 })} 联动生成${studioState.extendRoleKind === 'major' ? '重要角色（v6.1）' : '配角（v2）'}</button>
           <button type="button" class="btn btn-danger hidden" id="btn-ext-stop">停止</button>
         </div>
         <div class="form-group" style="margin-top: 10px;">
@@ -1131,17 +1132,17 @@ export async function renderCardStudio(container) {
         </div>
         <div class="studio-nav-footer">
           <span></span>
-          <button type="button" class="btn btn-primary" id="btn-ext-append-sub">➕ 一键追加到该角色卡</button>
+          <button type="button" class="btn btn-primary" id="btn-ext-append-sub">${icon('plus', { size: 14 })} 一键追加到该角色卡</button>
         </div>
       </div>
 
       <div class="studio-card">
-        <div class="form-section-title" style="margin-top:0;">🌍 追加联动世界书条目</div>
+        <div class="form-section-title" style="margin-top:0;">${icon('globe', { size: 16, className: 'ui-icon-inline' })} 追加联动世界书条目</div>
         <div class="form-group">
           <input class="form-input" id="ext-wb-idea" type="text" value="${escapeHtml(studioState.extendWbIdea)}" placeholder="输入想补充的地点、组织、行业规则或共享旧事（留空自动提炼）">
         </div>
         <div class="studio-action-row" style="margin-bottom: 10px;">
-          <button type="button" class="btn btn-ghost" id="btn-ext-gen-wb">✨ 提炼世界书条目</button>
+          <button type="button" class="btn btn-ghost" id="btn-ext-gen-wb">${icon('sparkles', { size: 14 })} 提炼世界书条目</button>
           <button type="button" class="btn btn-danger hidden" id="btn-ext-stop-wb">停止</button>
         </div>
         <div id="ext-wb-list" class="studio-sub-list">
@@ -1161,7 +1162,7 @@ export async function renderCardStudio(container) {
         ${studioState.extendWbEntries.length ? `
           <div class="studio-nav-footer">
             <span></span>
-            <button type="button" class="btn btn-primary" id="btn-ext-append-wb">➕ 一键追加进该卡世界书</button>
+            <button type="button" class="btn btn-primary" id="btn-ext-append-wb">${icon('plus', { size: 14 })} 一键追加进该卡世界书</button>
           </div>
         ` : ''}
       </div>
@@ -1303,7 +1304,7 @@ export async function renderCardStudio(container) {
   function renderSimulatorMode(bodyEl) {
     bodyEl.innerHTML = `
       <div class="studio-card">
-        <div class="form-section-title" style="margin-top:0;">🌍 一键创建《通用人生模拟器母卡 v1.2》</div>
+        <div class="form-section-title" style="margin-top:0;">${icon('globe', { size: 16, className: 'ui-icon-inline' })} 一键创建《通用人生模拟器母卡 v1.2》</div>
         <div class="form-hint" style="margin-bottom: 14px;">
           自动写入最新 v1.2 母卡规则（含完整全名铁律、NPC 节制退场、$场外速报 / $补充设定补丁元指令、大跨度三步推进）与多题材开场白，并自动关闭冲突的「随机 NPC/事件」开关。创建后直接进聊天发 <code>$初始化模拟器：……</code> 即可开玩。
         </div>
@@ -1329,14 +1330,14 @@ export async function renderCardStudio(container) {
         </div>
         <div class="studio-nav-footer">
           <span></span>
-          <button type="button" class="btn btn-primary" id="btn-create-sim">🚀 一键创建模拟器卡</button>
+          <button type="button" class="btn btn-primary" id="btn-create-sim">${icon('rocket', { size: 14 })} 一键创建模拟器卡</button>
         </div>
         ${studioState.lastCreatedCardId ? `
           <div class="studio-success-banner">
             <span>✅ 模拟器卡已创建完成！</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="btn btn-primary btn-small" id="btn-sim-goto-chat">💬 立即开局</button>
-              <button type="button" class="btn btn-ghost btn-small" id="btn-sim-goto-edit">✏️ 查看/编辑卡</button>
+              <button type="button" class="btn btn-primary btn-small" id="btn-sim-goto-chat">${icon('message', { size: 14 })} 立即开局</button>
+              <button type="button" class="btn btn-ghost btn-small" id="btn-sim-goto-edit">${icon('edit', { size: 14 })} 查看/编辑卡</button>
             </div>
           </div>
         ` : ''}

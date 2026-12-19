@@ -2,6 +2,7 @@
  * 独立世界书库管理：列表 / 新建 / 重命名 / 删除 / 编辑条目
  */
 import { navigate } from '../app.js';
+import { icon } from '../utils/icons.js';
 import {
   listWorldBooks,
   getWorldBook,
@@ -27,7 +28,7 @@ export async function renderWorldBookManager(container, options = {}) {
     <h1 class="page-title">世界书库</h1>
     <div class="page-actions">
       <button class="btn btn-ghost" id="btn-wb-back">返回</button>
-      <button class="btn btn-primary" id="btn-wb-new">＋ 新建世界书</button>
+      <button class="btn btn-primary" id="btn-wb-new">${icon('plus', { size: 16 })} 新建世界书</button>
     </div>
   `;
   container.appendChild(header);
@@ -128,7 +129,7 @@ export async function renderWorldBookManager(container, options = {}) {
         </div>
         <div class="worldbook-list" id="wb-entry-list"></div>
         <div class="form-row" style="margin-top: 10px; gap: 8px;">
-          <button type="button" class="btn btn-ghost" id="btn-wb-entry-add">＋ 添加条目</button>
+          <button type="button" class="btn btn-ghost" id="btn-wb-entry-add">${icon('plus', { size: 14 })} 添加条目</button>
           <button type="button" class="btn btn-primary" id="btn-wb-book-save">保存本世界书</button>
         </div>
       </div>
@@ -214,7 +215,7 @@ function entryModalHtml(draft, isNew) {
     <div class="modal" style="width: 640px; max-width: 96vw;">
       <div class="modal-header">
         <h2>${isNew ? '新建条目' : '编辑条目'}</h2>
-        <button class="btn btn-ghost btn-icon" id="wb-entry-close">✕</button>
+        <button class="btn btn-ghost btn-icon" id="wb-entry-close">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body">
         <div class="form-group">
@@ -256,7 +257,7 @@ function entryModalHtml(draft, isNew) {
         <div class="form-group">
           <div class="form-label-with-action">
             <label class="form-label">注入内容</label>
-            <button type="button" class="btn btn-ghost btn-small" id="wb-entry-expand">⛶ 展开</button>
+            <button type="button" class="btn btn-ghost btn-small" id="wb-entry-expand">${icon('maximize', { size: 14 })} 展开</button>
           </div>
           <textarea class="form-textarea" id="wb-entry-content" rows="8" placeholder="命中后写入 system 的设定…">${escapeHtml(draft.content || '')}</textarea>
         </div>

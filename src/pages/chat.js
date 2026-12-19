@@ -145,8 +145,8 @@ export async function renderChat(container, characterId, chatId) {
     </div>
     <div class="chat-tools-row">
       <input type="text" class="chat-round-jump-input" id="msg-search-input" placeholder="搜索消息内容...">
-      <button class="btn btn-ghost btn-small" id="btn-search-prev" title="上一条">↑</button>
-      <button class="btn btn-ghost btn-small" id="btn-search-next" title="下一条">↓</button>
+      <button class="btn btn-ghost btn-small" id="btn-search-prev" title="上一条">${icon('chevronUp', { size: 14 })}</button>
+      <button class="btn btn-ghost btn-small" id="btn-search-next" title="下一条">${icon('chevronDown', { size: 14 })}</button>
       <span class="chat-round-bar-total" id="msg-search-count"></span>
     </div>
   `;
@@ -165,7 +165,7 @@ export async function renderChat(container, characterId, chatId) {
   scrollBottomBtn.id = 'btn-scroll-bottom';
   scrollBottomBtn.title = '回到底部';
   scrollBottomBtn.setAttribute('aria-label', '回到底部');
-  scrollBottomBtn.textContent = '↓';
+  scrollBottomBtn.innerHTML = icon('arrowDown', { size: 18 });
   chatContainer.appendChild(scrollBottomBtn);
 
   // 输入区
@@ -175,7 +175,7 @@ export async function renderChat(container, characterId, chatId) {
     <div class="memory-status hidden" id="memory-status"></div>
     <div class="search-mount-bar hidden" id="search-mount-bar">
       <div class="search-mount-header">
-        <span class="search-mount-label" id="search-mount-label">📎 已挂载联网参考</span>
+        <span class="search-mount-label" id="search-mount-label">${icon('paperclip', { size: 14, className: 'ui-icon-inline' })} 已挂载联网参考</span>
         <span class="search-mount-actions">
           <button type="button" class="btn btn-ghost btn-small" id="btn-search-expand">展开</button>
           <button type="button" class="btn btn-ghost btn-small" id="btn-search-clear">清除</button>
@@ -246,7 +246,7 @@ export async function renderChat(container, characterId, chatId) {
       const badge = CIRCLED_NUMS[idx] || `#${idx + 1}`;
       const rawText = optMap.get(num) || '';
       const shortText = rawText.length > 14 ? `${rawText.slice(0, 14)}…` : rawText;
-      return `<button type="button" class="action-combo-chip" data-opt-num="${num}" title="${escapeHtml(rawText)}（点击移除）"><span>${badge} ${num}. ${escapeHtml(shortText)}</span><span class="action-combo-chip-x">✕</span></button>`;
+      return `<button type="button" class="action-combo-chip" data-opt-num="${num}" title="${escapeHtml(rawText)}（点击移除）"><span>${badge} ${num}. ${escapeHtml(shortText)}</span><span class="action-combo-chip-x">${icon('x', { size: 12, className: 'ui-icon-inline' })}</span></button>`;
     }).join('');
 
     comboBar.innerHTML = `
@@ -410,7 +410,7 @@ export async function renderChat(container, characterId, chatId) {
 
   function setMountedSearch(payload) {
     mountedSearch = payload;
-    searchMountLabel.textContent = `📎 已挂载联网参考 · ${payload.items.length} 条 · 「${payload.query.slice(0, 24)}${payload.query.length > 24 ? '…' : ''}」`;
+    searchMountLabel.innerHTML = `${icon('paperclip', { size: 14, className: 'ui-icon-inline' })} 已挂载联网参考 · ${payload.items.length} 条 · 「${escapeHtml(payload.query.slice(0, 24))}${payload.query.length > 24 ? '…' : ''}」`;
     renderSearchDetail();
     searchMountDetail.classList.add('hidden');
     btnSearchExpand.textContent = '展开';
@@ -740,7 +740,7 @@ export async function renderChat(container, characterId, chatId) {
       <div class="modal" style="width: 680px; max-width: 90vw;">
         <div class="modal-header">
           <h2>编辑并重发</h2>
-          <button class="btn btn-ghost btn-icon" id="btn-close-edit-resend">✕</button>
+          <button class="btn btn-ghost btn-icon" id="btn-close-edit-resend">${icon('x', { size: 16 })}</button>
         </div>
         <div class="modal-body">
           <textarea class="form-textarea" id="edit-resend-text" style="min-height: 200px; font-family: inherit;">${escapeHtml(msg.content)}</textarea>
@@ -833,7 +833,7 @@ export async function renderChat(container, characterId, chatId) {
       <div class="modal" style="width: 640px; max-width: 92vw;">
         <div class="modal-header">
           <h2>作者注释</h2>
-          <button class="btn btn-ghost btn-icon" id="btn-close-author-note">✕</button>
+          <button class="btn btn-ghost btn-icon" id="btn-close-author-note">${icon('x', { size: 16 })}</button>
         </div>
         <div class="modal-body">
           <textarea class="form-textarea" id="author-note-text" style="min-height: 140px; font-family: inherit;" placeholder="例如：这轮她在冷战，禁止当场和好。">${escapeHtml(note.text)}</textarea>

@@ -6,6 +6,7 @@ import {
   fillMissingIndexSceneTimes
 } from '../services/memory-engine.js';
 import { getAllRounds, getLeadingGreeting } from './chat/chat-memory-helpers.js';
+import { icon } from '../utils/icons.js';
 import { extractActionOptionSupplement } from '../services/action-options.js';
 import {
   catchUpLongTermMemories, rebuildLongTermMemory, isLongTermSummaryCurrent,
@@ -79,16 +80,16 @@ export function renderMemoryArchivePanel(options) {
         <textarea class="form-textarea" id="state-scene" rows="2" placeholder="日期时间、地点、在场人物">${escapeHtml(state.scene)}</textarea>
         <div class="memory-section-title" style="margin-top:16px;">人物当前状态（${state.characters.length}）</div>
         <div class="memory-list">${characters || '<div class="memory-empty">暂无人物状态</div>'}</div>
-        <button class="btn btn-ghost btn-small" id="state-add-char">＋ 添加人物</button>
+        <button class="btn btn-ghost btn-small" id="state-add-char">${icon('plus', { size: 14 })} 添加人物</button>
         <div class="memory-section-title" style="margin-top:16px;">约定（${state.promises.length}）</div>
         <div class="memory-list">${promises || '<div class="memory-empty">暂无约定</div>'}</div>
-        <button class="btn btn-ghost btn-small" id="state-add-promise">＋ 添加约定</button>
+        <button class="btn btn-ghost btn-small" id="state-add-promise">${icon('plus', { size: 14 })} 添加约定</button>
         <div class="memory-section-title" style="margin-top:16px;">进行中事件（${state.events.length}）</div>
         <div class="memory-list">${events || '<div class="memory-empty">暂无事件</div>'}</div>
-        <button class="btn btn-ghost btn-small" id="state-add-event">＋ 添加事件</button>
+        <button class="btn btn-ghost btn-small" id="state-add-event">${icon('plus', { size: 14 })} 添加事件</button>
         <div class="memory-section-title" style="margin-top:16px;">关系与秘密知情（${state.intel.length}）</div>
         <div class="memory-list">${intel || '<div class="memory-empty">暂无关系或秘密知情</div>'}</div>
-        <button class="btn btn-ghost btn-small" id="state-add-intel">＋ 添加知情</button>
+        <button class="btn btn-ghost btn-small" id="state-add-intel">${icon('plus', { size: 14 })} 添加知情</button>
         <div style="margin-top:16px;"><button class="btn btn-danger btn-small" id="state-rebuild">从全部已入库原文重建状态</button></div>
       </div>`;
     contentEl.querySelector('#state-scene').addEventListener('input', (e) => { state.scene = e.target.value; onChange(); });

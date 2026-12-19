@@ -34,7 +34,7 @@ export async function renderHome(container) {
   header.innerHTML = `
     <h1 class="page-title">角色卡</h1>
     <div class="page-actions">
-      <button class="btn btn-primary" id="btn-create-char"><span>＋</span> 新建角色</button>
+      <button class="btn btn-primary" id="btn-create-char">${icon('plus', { size: 16 })}<span>新建角色</span></button>
     </div>
   `;
   container.appendChild(header);

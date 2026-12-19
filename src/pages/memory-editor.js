@@ -2,6 +2,7 @@
 // 自包含模块——自己建遮罩、绑事件、保存，输入仅 (chat, character, onUpdate)，与聊天页状态零耦合。
 // migrateMemory 也住在这里：它既被编辑器调用，也被聊天页打开旧对话时做结构迁移。
 import { getConfig, saveCharacter, saveChat, saveAnchorRefImage, deleteAnchorRefImage, getGeneratedImageDataUrl } from '../services/storage.js';
+import { icon } from '../utils/icons.js';
 import { anchorTextOf, anchorImgOf, extractNamedAppearanceAnchor } from '../services/image-gen.js';
 import { migrateChat } from '../services/migrations.js';
 import { countTokens } from '../utils/tokenizer.js';
@@ -86,7 +87,7 @@ export async function openMemoryEditor(chat, character, onUpdate) {
     <div class="modal memory-editor-modal">
       <div class="modal-header">
         <h2>编辑记忆</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-memory">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-memory">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body memory-editor-body">
         <div class="memory-sys-controls">
@@ -293,7 +294,7 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         <div style="display: flex; gap: 8px; margin-top: 12px;">
           <input type="text" class="form-input" id="seed-new-name" placeholder="角色名" style="flex: 1;">
           <input type="number" class="form-input" id="seed-new-value" placeholder="种子(100-999)" style="width: 130px;" min="1" max="99999">
-          <button class="btn btn-ghost btn-small" id="btn-add-seed">＋ 添加</button>
+          <button class="btn btn-ghost btn-small" id="btn-add-seed">${icon('plus', { size: 14 })} 添加</button>
         </div>
       </div>
       `;
@@ -338,14 +339,14 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         <div class="memory-card" data-name="${escapeHtml(name)}">
           <div class="memory-card-header">
             <span style="flex: 1; font-size: 0.9rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(name)}</span>
-            <button class="btn btn-ghost btn-small btn-reextract-anchor" data-name="${escapeHtml(name)}">🔄 重新提取</button>
-            <button class="btn btn-ghost btn-small btn-expand-anchor" data-name="${escapeHtml(name)}">⛶ 展开编辑</button>
+            <button class="btn btn-ghost btn-small btn-reextract-anchor" data-name="${escapeHtml(name)}">${icon('refresh', { size: 14 })} 重新提取</button>
+            <button class="btn btn-ghost btn-small btn-expand-anchor" data-name="${escapeHtml(name)}">${icon('maximize', { size: 14 })} 展开编辑</button>
             <button class="btn btn-danger btn-small btn-delete-anchor" data-name="${escapeHtml(name)}">删除</button>
           </div>
           <textarea class="form-textarea anchor-value-input" data-name="${escapeHtml(name)}" rows="2" placeholder="一位{N}岁女性，…">${escapeHtml(rec.text || '')}</textarea>
           <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
             <img class="anchor-ref-preview" data-name="${escapeHtml(name)}" ${rec.img ? `data-img="${escapeHtml(rec.img)}"` : ''} alt="" style="width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #1c1c1f; ${rec.img ? '' : 'display: none;'}">
-            <button class="btn btn-ghost btn-small btn-upload-anchor-ref" data-name="${escapeHtml(name)}">📷 ${rec.img ? '更换参考图' : '上传参考图'}</button>
+            <button class="btn btn-ghost btn-small btn-upload-anchor-ref" data-name="${escapeHtml(name)}">${icon('camera', { size: 14 })} ${rec.img ? '更换参考图' : '上传参考图'}</button>
             ${rec.img ? `<button class="btn btn-danger btn-small btn-clear-anchor-ref" data-name="${escapeHtml(name)}">清除图</button>` : ''}
             <span style="font-size: 11px; color: #888;">有图时五官以图为准（OpenAI gpt-image / xAI Grok / Grok 网页反代）</span>
           </div>
@@ -358,7 +359,7 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         <div class="memory-list">${anchorRows || '<div class="memory-empty">暂无锚点记录（新角色首次生图后自动登记）</div>'}</div>
         <div style="display: flex; gap: 8px; margin-top: 12px;">
           <input type="text" class="form-input" id="anchor-new-name" placeholder="角色名（与状态栏一致）" style="flex: 1;">
-          <button class="btn btn-ghost btn-small" id="btn-add-anchor">＋ 添加空锚点</button>
+          <button class="btn btn-ghost btn-small" id="btn-add-anchor">${icon('plus', { size: 14 })} 添加空锚点</button>
         </div>
       </div>
       `;

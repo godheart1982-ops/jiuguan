@@ -3,6 +3,7 @@
  */
 
 import { attachCharCounter } from './counter.js';
+import { icon } from './icons.js';
 
 /**
  * 打开大文本编辑弹窗
@@ -27,7 +28,7 @@ export function openBigTextEditor({ title, value, placeholder, onSave, readonly,
     <div class="modal" style="width: 800px; max-width: 92vw; height: 80vh; max-height: 700px;">
       <div class="modal-header">
         <h2>${escapeHtml(title)}</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-big-editor">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-big-editor">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
         <textarea class="form-textarea" id="big-editor-text" placeholder="${escapeHtml(placeholder || '')}" style="flex: 1; min-height: 0; font-family: monospace;" ${readonly ? 'readonly' : ''}>${escapeHtml(value || '')}</textarea>

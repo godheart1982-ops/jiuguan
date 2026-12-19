@@ -1,6 +1,8 @@
 // 大图查看器：全屏遮罩，支持按钮/滚轮/双击/双指捏合缩放，放大后可拖拽平移
 // 供聊天页插图与设置页测试生图结果共用。
 // prompt 为 encodeURIComponent 过的生图提示词（seedream 本地图），有才显示 📝 按钮；不传则无提示词按钮
+import { icon } from './icons.js';
+
 export function openImageLightbox(src, alt, prompt) {
   const existing = document.getElementById('img-lightbox');
   if (existing) existing.remove();
@@ -12,12 +14,12 @@ export function openImageLightbox(src, alt, prompt) {
     <div class="img-lightbox-toolbar">
       <span class="img-lightbox-alt">${escapeHtml(alt || '插图')}</span>
       <div class="img-lightbox-actions">
-        ${prompt ? '<button type="button" class="btn btn-ghost btn-icon" id="lb-prompt" title="查看生图提示词">📝</button>' : ''}
-        <button type="button" class="btn btn-ghost btn-icon" id="lb-zoom-out" title="缩小">−</button>
+        ${prompt ? `<button type="button" class="btn btn-ghost btn-icon" id="lb-prompt" title="查看生图提示词">${icon('fileText', { size: 16 })}</button>` : ''}
+        <button type="button" class="btn btn-ghost btn-icon" id="lb-zoom-out" title="缩小">${icon('minus', { size: 16 })}</button>
         <span class="img-lightbox-zoom" id="lb-zoom-level">100%</span>
-        <button type="button" class="btn btn-ghost btn-icon" id="lb-zoom-in" title="放大">＋</button>
+        <button type="button" class="btn btn-ghost btn-icon" id="lb-zoom-in" title="放大">${icon('plus', { size: 16 })}</button>
         <button type="button" class="btn btn-ghost btn-icon" id="lb-zoom-reset" title="适应屏幕">1:1</button>
-        <button type="button" class="btn btn-ghost btn-icon" id="lb-close" title="关闭">✕</button>
+        <button type="button" class="btn btn-ghost btn-icon" id="lb-close" title="关闭">${icon('x', { size: 16 })}</button>
       </div>
     </div>
     <div class="img-lightbox-stage" id="lb-stage">

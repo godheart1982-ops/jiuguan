@@ -22,6 +22,7 @@ import { resolveMemoryApi } from '../../services/api-memory.js';
 import { openBigTextEditor } from '../../utils/big-editor.js';
 import { openImageLightbox } from '../../utils/image-lightbox.js';
 import { escapeHtml, attachSecretInputActions } from './settings-shared.js';
+import { icon } from '../../utils/icons.js';
 
 export async function renderImageSettingsModal() {
   const existing = document.getElementById('image-settings-modal');
@@ -45,7 +46,7 @@ export async function renderImageSettingsModal() {
     <div class="modal">
       <div class="modal-header">
         <h2>插图设置</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-image-settings">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-image-settings">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body">
         <details class="form-section" id="section-image-basic" open>
@@ -319,8 +320,8 @@ export async function renderImageSettingsModal() {
               <textarea class="form-input" id="setting-seedream-compose-prompt" rows="10" style="font-family: monospace; font-size: 0.85rem;"></textarea>
               <div class="form-hint">自定义副 API 总结生图提示词时的 system prompt。严格版（Seedream / 万相 / Gemini / OpenAI）与 Grok 单人/双人<strong>分开存储</strong>，留空则用内置默认。占位符：{charDesc}、{replyContent}。</div>
               <div class="form-row" style="margin-top: 8px; gap: 8px;">
-                <button class="btn btn-ghost" id="btn-seedream-compose-reset">↺ 恢复默认</button>
-                <button class="btn btn-ghost" id="btn-seedream-compose-test">🧪 测试总结</button>
+                <button class="btn btn-ghost" id="btn-seedream-compose-reset">${icon('reset', { size: 14 })} 恢复默认</button>
+                <button class="btn btn-ghost" id="btn-seedream-compose-test">${icon('flask', { size: 14 })} 测试总结</button>
               </div>
             </div>
             <div class="form-group" id="group-grok-forced-outfit">
@@ -328,7 +329,7 @@ export async function renderImageSettingsModal() {
               <textarea class="form-input" id="setting-grok-outfit-library" rows="6" style="font-family: monospace; font-size: 0.85rem;"></textarea>
               <div class="form-hint">compose 在暧昧场景输出【私密衣着】时，系统从本库<strong>随机抽一行</strong>机械替换。一行一套；支持 {颜色}/{同色}/{配色}。默认仅 1 条，可自行往下加。与默认完全一致则存空。</div>
               <div class="form-row" style="margin-top: 8px; gap: 8px;">
-                <button class="btn btn-ghost" id="btn-grok-outfit-reset">↺ 恢复默认（1 条）</button>
+                <button class="btn btn-ghost" id="btn-grok-outfit-reset">${icon('reset', { size: 14 })} 恢复默认（1 条）</button>
               </div>
             </div>
           </div>
@@ -339,21 +340,21 @@ export async function renderImageSettingsModal() {
             <div class="form-group" id="group-test-image">
               <div class="form-label-with-action">
                 <label class="form-label">测试提示词</label>
-                <button class="btn btn-ghost btn-small" id="btn-edit-test-prompt">⛶ 展开编辑</button>
+                <button class="btn btn-ghost btn-small" id="btn-edit-test-prompt">${icon('maximize', { size: 14 })} 展开编辑</button>
               </div>
               <textarea class="form-input" id="setting-seedream-test-prompt" rows="3" placeholder="留空点「测试生图」会自动调用副 API 随机生成一段画面描述并出图；也可以先点「副 API 随机出词」预览或手动修改"></textarea>
               <div id="group-test-ref-image" style="display: none; margin-top: 8px;">
                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                   <img id="test-ref-image-preview" alt="" style="width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #1c1c1f; display: none;">
-                  <button class="btn btn-ghost btn-small" id="btn-upload-test-ref" type="button">📷 上传测试参考图</button>
+                  <button class="btn btn-ghost btn-small" id="btn-upload-test-ref" type="button">${icon('camera', { size: 14 })} 上传测试参考图</button>
                   <button class="btn btn-danger btn-small" id="btn-clear-test-ref" type="button" style="display: none;">清除参考图</button>
                   <input type="file" id="input-test-ref-image" accept="image/*" style="display: none;">
                 </div>
                 <div class="form-hint">可选：支持单人照或多角度脸部拼图（仅本次测试生效，不写入配置；OpenAI gpt-image、xAI Grok 与 Grok 网页反代可用，dall-e 模型会自动忽略）。</div>
               </div>
               <div class="form-row" style="margin-top: 8px; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <button class="btn btn-ghost" id="btn-random-test-prompt" type="button">🎲 副 API 随机出词</button>
-                <button class="btn btn-ghost" id="btn-seedream-test" type="button">🧪 测试生图（消耗 1 张额度）</button>
+                <button class="btn btn-ghost" id="btn-random-test-prompt" type="button">${icon('dice', { size: 14 })} 副 API 随机出词</button>
+                <button class="btn btn-ghost" id="btn-seedream-test" type="button">${icon('flask', { size: 14 })} 测试生图（消耗 1 张额度）</button>
                 <span class="form-hint" id="seedream-test-status"></span>
               </div>
               <img id="seedream-test-result" class="seedream-test-result" style="display: none; cursor: zoom-in;" alt="测试生成结果" title="点击查看大图">

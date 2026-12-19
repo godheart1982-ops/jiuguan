@@ -5,6 +5,7 @@ import { escapeHtml, renderProfileOptions, attachSecretInputActions } from './se
 import { buildCustomHeaders } from '../../services/api-headers.js';
 import { promptText } from '../../utils/prompt-dialog.js';
 import { createSpeedTestController } from './speed-test-ui.js';
+import { icon } from '../../utils/icons.js';
 
 export async function renderApiSettingsModal() {
   // 如果已经存在弹窗，先移除
@@ -34,7 +35,7 @@ export async function renderApiSettingsModal() {
     <div class="modal">
       <div class="modal-header">
         <h2>API 设置</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-settings">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-settings">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body">
         <div class="api-tabs" style="display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
@@ -131,7 +132,7 @@ export async function renderApiSettingsModal() {
 
         <div class="stats-section" style="margin-top: 20px;">
           <div class="stats-section-header" id="api-advanced-header" style="margin-bottom: 0;">
-            <span class="stats-section-toggle" id="api-advanced-icon">${advCollapsed ? '▶' : '▼'}</span>
+            <span class="stats-section-toggle" id="api-advanced-icon">${icon(advCollapsed ? 'chevronRight' : 'chevronDown', { size: 14 })}</span>
             <span>高级（配置方案 · 连接测试 · 测速跑分）</span>
           </div>
           <div id="api-advanced-body" class="${advCollapsed ? 'hidden' : ''}" style="padding-top: 10px;">
@@ -243,7 +244,7 @@ export async function renderApiSettingsModal() {
         <div id="panel-search-api" style="display: none;">
           <div class="form-section">
             <div class="form-section-title">搜索 API（联网检索）</div>
-            <div class="form-hint" style="margin-bottom: 12px;">与主/副对话 API 独立。聊天页点 🔍 时<strong>只用输入框原文</strong>作查询，不上传角色卡与对话历史。结果规则拼成摘要挂到本轮，发送后注入主 API，默认不进记忆。</div>
+            <div class="form-hint" style="margin-bottom: 12px;">与主/副对话 API 独立。聊天页点联网检索按钮时<strong>只用输入框原文</strong>作查询，不上传角色卡与对话历史。结果规则拼成摘要挂到本轮，发送后注入主 API，默认不进记忆。</div>
             <div class="form-group">
               <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
                 <input type="checkbox" id="setting-search-enabled" ${searchCfg.enabled ? 'checked' : ''}>
@@ -343,7 +344,7 @@ export async function renderApiSettingsModal() {
   const advIcon = document.getElementById('api-advanced-icon');
   advHeader.addEventListener('click', async () => {
     const isCollapsed = advBody.classList.toggle('hidden');
-    advIcon.textContent = isCollapsed ? '▶' : '▼';
+    advIcon.innerHTML = icon(isCollapsed ? 'chevronRight' : 'chevronDown', { size: 14 });
     const cfg = await getConfig();
     if (!cfg.ui) cfg.ui = {};
     cfg.ui.apiSettingsAdvancedCollapsed = isCollapsed;

@@ -4,6 +4,7 @@ import { escapeHtml } from './chat-utils.js';
 import { splitLeadingModules } from './chat-status-fold.js';
 import { normalizePollinationsUrls, transformSeedreamImages, applyImageDisplayMode } from './chat-image.js';
 import { normalizeDialogueBold } from './chat-dialogue.js';
+import { icon } from '../../utils/icons.js';
 
 const marked = markedImport || (typeof window !== 'undefined' ? window.marked : null);
 if (marked && marked.setOptions) {
@@ -55,8 +56,8 @@ export function renderAssistantDisplay(body) {
     : `状态栏｜${headings.length} 个模块`;
   return (
     `<details class="status-fold" open><summary>` +
-    `<span>📊</span><span class="status-fold-label">${summary}</span>` +
-    `<span class="status-fold-caret">▸</span></summary>` +
+    `<span>${icon('chart', { size: 14, className: 'ui-icon-inline' })}</span><span class="status-fold-label">${summary}</span>` +
+    `<span class="status-fold-caret">${icon('chevronRight', { size: 14, className: 'ui-icon-inline' })}</span></summary>` +
     `<div class="status-fold-body">${renderMarkdown(modules)}</div></details>` +
     restHtml
   );

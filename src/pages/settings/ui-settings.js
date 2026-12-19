@@ -1,4 +1,5 @@
 import { getConfig, saveConfig } from '../../services/storage.js';
+import { icon } from '../../utils/icons.js';
 import { escapeHtml, applyFontSize, applyTheme, normalizeTheme, THEMES } from './settings-shared.js';
 import {
   ACCENT_OPTIONS,
@@ -56,7 +57,7 @@ export async function renderUiSettingsModal() {
     <div class="modal">
       <div class="modal-header">
         <h2>界面设置</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-ui-settings">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-ui-settings">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body">
         <div class="form-section" style="margin-top: 0; padding-top: 0; border-top: none;">

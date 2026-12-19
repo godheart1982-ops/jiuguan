@@ -511,6 +511,12 @@ body {
   flex-shrink: 0;
 }
 
+/* 行内图标：标题 / 标签 / 折叠箭头等非 flex 容器里用，避免 display:block 独占一行 */
+.ui-icon-inline {
+  display: inline-block;
+  vertical-align: -0.18em;
+}
+
 .sidebar-item-icon {
   display: inline-flex;
   align-items: center;

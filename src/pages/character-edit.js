@@ -1,4 +1,5 @@
 import { navigate, refreshCharacters } from '../app.js';
+import { icon } from '../utils/icons.js';
 import { getCharacter, saveCharacter, saveAvatar, getAvatarDataUrl, createUUID, getPlatform, listWorldBooks, getConfig } from '../services/storage.js';
 import { ensurePromptLibrary } from '../services/prompt-library.js';
 import { attachCharCounter } from '../utils/counter.js';
@@ -122,7 +123,7 @@ export async function renderCharacterEdit(container, characterId) {
     <div class="form-group">
       <div class="form-label-with-action">
         <label class="form-label">开场白</label>
-        <button class="btn btn-ghost btn-small" id="btn-edit-greeting">⛶ 展开编辑</button>
+        <button class="btn btn-ghost btn-small" id="btn-edit-greeting">${icon('maximize', { size: 14 })} 展开编辑</button>
       </div>
       <textarea class="form-textarea" id="input-greeting" placeholder="角色对玩家说的第一句话（支持多行，长度不限）">${escapeHtml(character.greeting)}</textarea>
       <div class="form-hint">作为对话的第一条角色消息发送，可写多行，不限字数。</div>
@@ -131,7 +132,7 @@ export async function renderCharacterEdit(container, characterId) {
     <div class="form-group">
       <div class="form-label-with-action">
         <label class="form-label">背景设定（卡内模块）</label>
-        <button class="btn btn-ghost btn-small" id="btn-edit-background" type="button">⛶ 展开编辑</button>
+        <button class="btn btn-ghost btn-small" id="btn-edit-background" type="button">${icon('maximize', { size: 14 })} 展开编辑</button>
       </div>
       <textarea class="form-textarea" id="input-background" placeholder="世界观、社会规则、故事舞台等背景信息；不写具体角色人设。">${escapeHtml(character.background || '')}</textarea>
       <div class="form-hint">选填。注入时位于所有角色模块之前；世界观集中写这里，避免和角色设定重复。</div>
@@ -141,7 +142,7 @@ export async function renderCharacterEdit(container, characterId) {
       <summary class="form-section-title">角色模块<span class="form-section-title-count" id="role-module-total"></span></summary>
       <div class="form-hint" style="margin-bottom: 8px;">选填；模拟器母卡、纯世界卡等不需要预制角色的卡可整体留空。每个角色一块设定，姓名直接写在设定文本里；<b>主角放第一块</b>，剧情里出现的重要新角色随时添加，下一轮请求即带上完整人格。全部模块每轮常驻注入（顺序：背景设定 → 各角色模块）。主角写法见《角色卡模板.txt》，配角精简写法见《配角卡模板.txt》。老卡的角色描述已自动并入第一块。</div>
       <div id="role-module-list"></div>
-      <button class="btn btn-ghost btn-small" id="btn-role-module-add" type="button">＋ 添加角色</button>
+      <button class="btn btn-ghost btn-small" id="btn-role-module-add" type="button">${icon('plus', { size: 14 })} 添加角色</button>
     </details>
 
     <div class="form-group">
@@ -155,7 +156,7 @@ export async function renderCharacterEdit(container, characterId) {
     <div class="form-group">
       <div class="form-label-with-action">
         <label class="form-label">思考格式（Markdown）</label>
-        <button class="btn btn-ghost btn-small" id="btn-edit-thinking-format">⛶ 展开编辑</button>
+        <button class="btn btn-ghost btn-small" id="btn-edit-thinking-format">${icon('maximize', { size: 14 })} 展开编辑</button>
       </div>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
         <span style="font-size: 0.85rem; color: #888; flex-shrink: 0;">模板：</span>
@@ -168,7 +169,7 @@ export async function renderCharacterEdit(container, characterId) {
     <div class="form-group">
       <div class="form-label-with-action">
         <label class="form-label">输出格式（Markdown）</label>
-        <button class="btn btn-ghost btn-small" id="btn-edit-output-format">⛶ 展开编辑</button>
+        <button class="btn btn-ghost btn-small" id="btn-edit-output-format">${icon('maximize', { size: 14 })} 展开编辑</button>
       </div>
       <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
         <span style="font-size: 0.85rem; color: #888; flex-shrink: 0;">模板：</span>
@@ -188,7 +189,7 @@ export async function renderCharacterEdit(container, characterId) {
       <div class="form-group">
         <div class="form-label-with-action">
           <label class="form-label">主控描述 / 设定</label>
-          <button class="btn btn-ghost btn-small" id="btn-edit-main-control">⛶ 展开编辑</button>
+          <button class="btn btn-ghost btn-small" id="btn-edit-main-control">${icon('maximize', { size: 14 })} 展开编辑</button>
         </div>
         <textarea class="form-textarea" id="input-main-control-description" placeholder="描述主控的性格、背景、外貌、与角色的关系等。这部分会作为 system prompt 的一部分。">${escapeHtml(character.mainControl.description)}</textarea>
         <div class="form-hint">例如：你叫李明，25岁，是一名普通大学生……</div>
@@ -210,7 +211,7 @@ export async function renderCharacterEdit(container, characterId) {
       <summary class="form-section-title">世界书（类 SillyTavern）</summary>
       <div class="form-hint" style="margin-bottom: 10px;">
         常驻 / 关键词命中后注入 system（设定后）。可绑定侧边栏「世界书库」中的独立书，也可写本卡专属条目。每轮最多 10 条；支持递归。不写历史、不进记忆。
-        <button type="button" class="btn btn-ghost btn-small" id="btn-goto-worldbook-lib" style="margin-left: 6px;">管理世界书库 →</button>
+        <button type="button" class="btn btn-ghost btn-small" id="btn-goto-worldbook-lib" style="margin-left: 6px;">管理世界书库 ${icon('chevronRight', { size: 14 })}</button>
       </div>
       <div class="form-group">
         <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: normal;">
@@ -251,7 +252,7 @@ export async function renderCharacterEdit(container, characterId) {
       <div class="form-label" style="margin-top: 8px;">本卡专属条目</div>
       <div class="worldbook-list" id="worldbook-list"></div>
       <div class="form-row" style="margin-top: 8px; gap: 8px;">
-        <button type="button" class="btn btn-ghost" id="btn-worldbook-add">＋ 添加本卡条目</button>
+        <button type="button" class="btn btn-ghost" id="btn-worldbook-add">${icon('plus', { size: 14 })} 添加本卡条目</button>
       </div>
     </details>
 
@@ -365,7 +366,7 @@ export async function renderCharacterEdit(container, characterId) {
       <div class="modal" style="width: 640px; max-width: 96vw;">
         <div class="modal-header">
           <h2>${isNewEntry ? '新建本卡世界书条目' : '编辑本卡世界书条目'}</h2>
-          <button class="btn btn-ghost btn-icon" id="wb-entry-close">✕</button>
+          <button class="btn btn-ghost btn-icon" id="wb-entry-close">${icon('x', { size: 16 })}</button>
         </div>
         <div class="modal-body">
           <div class="form-group">
@@ -407,7 +408,7 @@ export async function renderCharacterEdit(container, characterId) {
           <div class="form-group">
             <div class="form-label-with-action">
               <label class="form-label">注入内容</label>
-              <button type="button" class="btn btn-ghost btn-small" id="wb-entry-expand">⛶ 展开编辑</button>
+              <button type="button" class="btn btn-ghost btn-small" id="wb-entry-expand">${icon('maximize', { size: 14 })} 展开编辑</button>
             </div>
             <textarea class="form-textarea" id="wb-entry-content" rows="8" placeholder="命中或常驻时写入 system…">${escapeHtml(draft.content || '')}</textarea>
           </div>
@@ -629,9 +630,9 @@ export async function renderCharacterEdit(container, characterId) {
         <div class="memory-card-header">
           <span style="flex: 1; font-size: 0.9rem; font-weight: 600;">角色 ${i + 1}${i === 0 ? '（主角）' : ''}</span>
           <span class="role-module-count" data-idx="${i}">${(text || '').length} 字</span>
-          <button class="btn btn-ghost btn-small role-module-up" data-idx="${i}" ${i === 0 ? 'disabled' : ''} type="button" title="上移">↑</button>
-          <button class="btn btn-ghost btn-small role-module-down" data-idx="${i}" ${i === roleModuleEdit.length - 1 ? 'disabled' : ''} type="button" title="下移">↓</button>
-          <button class="btn btn-ghost btn-small role-module-expand" data-idx="${i}" type="button">⛶ 展开编辑</button>
+          <button class="btn btn-ghost btn-small role-module-up" data-idx="${i}" ${i === 0 ? 'disabled' : ''} type="button" title="上移">${icon('chevronUp', { size: 14 })}</button>
+          <button class="btn btn-ghost btn-small role-module-down" data-idx="${i}" ${i === roleModuleEdit.length - 1 ? 'disabled' : ''} type="button" title="下移">${icon('chevronDown', { size: 14 })}</button>
+          <button class="btn btn-ghost btn-small role-module-expand" data-idx="${i}" type="button">${icon('maximize', { size: 14 })} 展开编辑</button>
           <button class="btn btn-danger btn-small role-module-del" data-idx="${i}" type="button">删除</button>
         </div>
         <textarea class="form-textarea role-module-content" data-idx="${i}" rows="5" placeholder="这个角色的完整设定：一句话核心、基础信息、声音与台词样本、习惯怪癖、矛盾反差、情景反应、人际关系与好感推进规则等。">${escapeHtml(text)}</textarea>

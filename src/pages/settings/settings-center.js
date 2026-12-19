@@ -35,7 +35,7 @@ export async function renderSettingsCenter(initialTab = 'api') {
     <div class="modal settings-center-dialog" id="settings-center-dialog">
       <div class="modal-header">
         <h2>设置中心</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-settings-center" aria-label="关闭设置中心">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-settings-center" aria-label="关闭设置中心">${icon('x', { size: 16 })}</button>
       </div>
       <div class="settings-center-tabs" role="tablist">
         ${TABS.map((tab) => `

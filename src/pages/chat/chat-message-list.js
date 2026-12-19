@@ -3,6 +3,7 @@
 import { appendMessage } from './chat-message-ui.js';
 import { hydrateGeneratedImages } from './chat-image.js';
 import { scrollToBottom } from './chat-utils.js';
+import { icon } from '../../utils/icons.js';
 
 const MSG_PAGE_SIZE = 50;
 
@@ -103,7 +104,7 @@ export function createMessageListController(ctx) {
     if (renderStartIdx > 0) {
       const moreBtn = document.createElement('button');
       moreBtn.className = 'btn btn-ghost chat-load-earlier';
-      moreBtn.textContent = `↑ 加载更早的消息（还有 ${renderStartIdx} 条）`;
+      moreBtn.innerHTML = `${icon('chevronUp', { size: 14, className: 'ui-icon-inline' })} 加载更早的消息（还有 ${renderStartIdx} 条）`;
       moreBtn.addEventListener('click', loadEarlierMessages);
       messagesContainer.appendChild(moreBtn);
     }

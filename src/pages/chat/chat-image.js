@@ -1,6 +1,7 @@
 // 插图状态、seedream 标记、本地图缓存
 import { getGeneratedImageDataUrl } from '../../services/storage.js';
 import { escapeHtml } from './chat-utils.js';
+import { icon } from '../../utils/icons.js';
 
 export const imageUi = {
   displayMode: 'auto',
@@ -76,14 +77,14 @@ export function transformSeedreamImages(html) {
       let promptText = '';
       try { promptText = decodeURIComponent(encP); } catch (e) { /* 保留空串 */ }
       return `<span class="img-manual-panel" data-img-alt="${alt}" data-img-prompt="${encP}">` +
-        `<span class="img-manual-title">🖼 手动生图（提示词已就绪，点提示词展开/收起）</span>` +
+        `<span class="img-manual-title">${icon('image', { size: 14, className: 'ui-icon-inline' })} 手动生图（提示词已就绪，点提示词展开/收起）</span>` +
         `<span class="img-manual-prompt">${escapeHtml(promptText)}</span>` +
         `<span class="img-manual-actions">` +
         shotAngleSelectsHtml() +
-        `<button type="button" class="img-manual-copy">📋 复制</button>` +
-        `<button type="button" class="img-manual-edit">✏️ 改词</button>` +
-        `<button type="button" class="img-manual-recompose">🔄 重新总结</button>` +
-        `<button type="button" class="img-manual-pick">📁 选图插入</button>` +
+        `<button type="button" class="img-manual-copy">${icon('copy', { size: 14, className: 'ui-icon-inline' })} 复制</button>` +
+        `<button type="button" class="img-manual-edit">${icon('edit', { size: 14, className: 'ui-icon-inline' })} 改词</button>` +
+        `<button type="button" class="img-manual-recompose">${icon('refresh', { size: 14, className: 'ui-icon-inline' })} 重新总结</button>` +
+        `<button type="button" class="img-manual-pick">${icon('folder', { size: 14, className: 'ui-icon-inline' })} 选图插入</button>` +
         `</span></span>`;
     }
     if (rest.includes('failed')) {
@@ -92,11 +93,11 @@ export function transformSeedreamImages(html) {
       const altText = alt ? '（' + alt + '）' : '';
       return `<span class="img-seedream-failrow">` +
         shotAngleSelectsHtml() +
-        `<button type="button" class="img-seedream-retry" data-img-alt="${alt}"${pAttr}>🔄 重试${altText}</button>` +
-        `<button type="button" class="img-seedream-edit" data-img-alt="${alt}"${pAttr}>✏️ 改词重试</button>` +
+        `<button type="button" class="img-seedream-retry" data-img-alt="${alt}"${pAttr}>${icon('refresh', { size: 14, className: 'ui-icon-inline' })} 重试${altText}</button>` +
+        `<button type="button" class="img-seedream-edit" data-img-alt="${alt}"${pAttr}>${icon('edit', { size: 14, className: 'ui-icon-inline' })} 改词重试</button>` +
         `</span>`;
     }
-    const genLabel = imageUi.providerMode === 'manual' ? '🖼 点击生成插图提示词' : '🖼 点击生成插图';
+    const genLabel = imageUi.providerMode === 'manual' ? `${icon('image', { size: 14, className: 'ui-icon-inline' })} 点击生成插图提示词` : `${icon('image', { size: 14, className: 'ui-icon-inline' })} 点击生成插图`;
     return `<span class="img-gen-row">${shotAngleSelectsHtml()}<button type="button" class="img-seedream-gen" data-img-alt="${alt}">${genLabel}${alt ? '（' + alt + '）' : ''}</button></span>`;
   });
   html = html.replace(/<img([^>]*?)src="local-img:\/\/([^"]*)"([^>]*)>/g, (match, pre, full, post) => {
@@ -140,7 +141,7 @@ export async function hydrateGeneratedImages(root) {
       btn.dataset.imgAlt = img.alt || '';
       btn.dataset.genPath = path;
       if (img.dataset.imgPrompt) btn.dataset.imgPrompt = img.dataset.imgPrompt;
-      btn.textContent = '🖼 插图文件缺失，点击重新生成';
+      btn.innerHTML = `${icon('image', { size: 14, className: 'ui-icon-inline' })} 插图文件缺失，点击重新生成`;
       img.replaceWith(btn);
     }
   }
@@ -155,7 +156,7 @@ export function shotAngleSelectsHtml() {
   const aspectOpts = [['landscape', '横向'], ['portrait', '竖向']];
   const mk = (opts, cls, cur) => `<select class="${cls}"${imageUi.cameraEnabled ? '' : ' disabled'}>` +
     opts.map(([v, t]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`).join('') + '</select>';
-  const toggle = `<button type="button" class="img-camera-toggle${imageUi.cameraEnabled ? ' on' : ''}" title="镜头控制：${imageUi.cameraEnabled ? '开（构图词会拼进提示词）' : '关（AI 自由判断构图）'}，点击切换">🎥</button>`;
+  const toggle = `<button type="button" class="img-camera-toggle${imageUi.cameraEnabled ? ' on' : ''}" title="镜头控制：${imageUi.cameraEnabled ? '开（构图词会拼进提示词）' : '关（AI 自由判断构图）'}，点击切换">${icon('film', { size: 14, className: 'ui-icon-inline' })}</button>`;
   return `<span class="img-shot-controls">${toggle}${mk(shotOpts, 'img-shot-select', imageUi.shotSel)}${mk(orientOpts, 'img-orient-select', imageUi.orientSel)}${mk(elevOpts, 'img-elev-select', imageUi.elevSel)}${mk(aspectOpts, 'img-aspect-select', imageUi.aspectSel)}</span>`;
 }
 
@@ -167,7 +168,7 @@ export function applyImageDisplayMode(html) {
     const altMatch = (pre + post).match(/alt="([^"]*)"/);
     const alt = altMatch ? altMatch[1] : '';
     if (imageUi.displayMode === 'click') {
-      return `<button type="button" class="img-placeholder" data-img-src="${src}" data-img-alt="${alt}">🖼 点击加载插图${alt ? '（' + alt + '）' : ''}</button>`;
+      return `<button type="button" class="img-placeholder" data-img-src="${src}" data-img-alt="${alt}">${icon('image', { size: 14, className: 'ui-icon-inline' })} 点击加载插图${alt ? '（' + alt + '）' : ''}</button>`;
     }
     return `<span class="img-hidden-note">🖼 插图已隐藏（可在其他设置中开启）</span>`;
   });

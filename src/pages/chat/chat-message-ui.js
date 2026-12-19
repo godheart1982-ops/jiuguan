@@ -273,7 +273,7 @@ export function openMessageEditor(msg, wrapper, currentChat, onUpdate) {
     <div class="modal" style="width: 680px; max-width: 90vw;">
       <div class="modal-header">
         <h2>编辑消息（Markdown 原文）</h2>
-        <button class="btn btn-ghost btn-icon" id="btn-close-editor">✕</button>
+        <button class="btn btn-ghost btn-icon" id="btn-close-editor">${icon('x', { size: 16 })}</button>
       </div>
       <div class="modal-body">
         <textarea class="form-textarea" id="message-editor-text" style="min-height: 320px; font-family: monospace;">${escapeHtml(msg.content)}</textarea>

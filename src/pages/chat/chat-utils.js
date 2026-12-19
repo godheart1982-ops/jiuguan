@@ -1,4 +1,5 @@
 import { navigate } from '../../app.js';
+import { icon } from '../../utils/icons.js';
 
 export function escapeHtml(text) {
   const div = document.createElement('div');
@@ -24,7 +25,7 @@ export function renderEmptyChat(container) {
   container.innerHTML = `
     <div class="page">
       <div class="empty-state">
-        <div class="icon">🍺</div>
+        <div class="icon">${icon('beer', { size: 44 })}</div>
         <h3>选择一个角色开始聊天</h3>
         <p>从左侧侧边栏选择角色，或先创建一个角色卡。</p>
         <button class="btn btn-primary" id="btn-empty-create">新建角色</button>

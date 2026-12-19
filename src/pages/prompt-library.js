@@ -3,6 +3,7 @@
  * 内置条目可编辑/导出/恢复默认，自定义可增删改；全局默认输出格式/思维链指向库条目，卡上留空即继承。
  */
 import { navigate } from '../app.js';
+import { icon } from '../utils/icons.js';
 import { getConfig, saveConfig, createUUID } from '../services/storage.js';
 import { ensurePromptLibrary, PROMPT_PRESET_SEED } from '../services/prompt-library.js';
 import { openBigTextEditor } from '../utils/big-editor.js';
@@ -20,7 +21,7 @@ export async function renderPromptLibrary(container) {
     <h1 class="page-title">提示词库</h1>
     <div class="page-actions">
       <button class="btn btn-ghost" id="btn-prompt-back">返回</button>
-      <button class="btn btn-primary" id="btn-prompt-add">＋ 添加自定义模板</button>
+      <button class="btn btn-primary" id="btn-prompt-add">${icon('plus', { size: 16 })} 添加自定义模板</button>
     </div>
   `;
   container.appendChild(header);

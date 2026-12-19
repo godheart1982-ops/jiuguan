@@ -1,5 +1,7 @@
 // 聊天页记忆/后台状态条：进行中任务常驻不消失 + 多任务并发叠加显示 + 完成后自动消退
 
+import { icon } from '../../utils/icons.js';
+
 export function inferStatusChannel(message) {
   const text = String(message || '').trim();
   if (/召回|历史对话|历史记忆/.test(text)) return 'recall';
@@ -47,7 +49,7 @@ export function createMemoryStatus(memoryStatusEl) {
         retryBtn.className = 'btn btn-ghost btn-small';
         retryBtn.style.marginLeft = '8px';
         retryBtn.style.padding = '2px 8px';
-        retryBtn.textContent = '🔄 重试整理';
+        retryBtn.innerHTML = `${icon('refresh', { size: 14, className: 'ui-icon-inline' })} 重试整理`;
         const skipBtn = doc.createElement('button');
         skipBtn.type = 'button';
         skipBtn.className = 'btn btn-ghost btn-small';
