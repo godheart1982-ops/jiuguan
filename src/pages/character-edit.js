@@ -1,4 +1,4 @@
-import { navigate, refreshCharacters } from '../app.js';
+import { navigate, refreshCharacters, setPageLeaveGuard } from '../app.js';
 import { icon } from '../utils/icons.js';
 import { getCharacter, saveCharacter, saveAvatar, getAvatarDataUrl, createUUID, getPlatform, listWorldBooks, getConfig } from '../services/storage.js';
 import { ensurePromptLibrary } from '../services/prompt-library.js';
@@ -285,7 +285,6 @@ export async function renderCharacterEdit(container, characterId) {
 
   // ---------- 世界书：绑定库 + 本卡条目 ----------
   document.getElementById('btn-goto-worldbook-lib').addEventListener('click', () => {
-    if (hasUnsavedChanges() && !confirm('有未保存的修改，确定放弃并离开吗？')) return;
     navigate('worldbooks');
   });
 
@@ -812,9 +811,11 @@ export async function renderCharacterEdit(container, characterId) {
     }
   };
 
+  // 离开守卫：侧边栏切页 / 取消 / 去世界书库都走 navigate()，统一在这里提示一次
+  setPageLeaveGuard(() => !hasUnsavedChanges() || confirm('有未保存的修改，确定放弃并离开吗？'));
+
   // 取消
   document.getElementById('btn-cancel').addEventListener('click', () => {
-    if (hasUnsavedChanges() && !confirm('有未保存的修改，确定放弃并离开吗？')) return;
     navigate('home');
   });
 
@@ -890,6 +891,8 @@ export async function renderCharacterEdit(container, characterId) {
       }
 
       await saveCharacter(character);
+      // 已保存：清掉离开守卫，避免保存后跳回首页又被问一次
+      setPageLeaveGuard(null);
       await refreshCharacters();
       navigate('home');
     } catch (error) {

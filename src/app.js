@@ -42,12 +42,31 @@ function bootLog(message) {
 
 bootLog('app.js 开始执行');
 
+// 页面离开守卫：页面可注册一个同步函数，返回 false 表示拦截本次导航
+// （例如角色编辑页有未保存修改时，侧边栏切页也要先问一句）
+let pageLeaveGuard = null;
+
+export function setPageLeaveGuard(guard) {
+  pageLeaveGuard = typeof guard === 'function' ? guard : null;
+}
+
 export function navigate(page, options = {}) {
+  if (pageLeaveGuard) {
+    let allow = true;
+    try {
+      allow = pageLeaveGuard() !== false;
+    } catch {
+      allow = true; // 守卫自身出错不拦导航
+    }
+    if (!allow) return false;
+    pageLeaveGuard = null; // 离开后清掉，避免旧页面的守卫误拦后续导航
+  }
   state.currentPage = page;
   if (options.characterId !== undefined) state.currentCharacterId = options.characterId;
   if (options.chatId !== undefined) state.currentChatId = options.chatId;
   closeMobileSidebar();
   render();
+  return true;
 }
 
 function openMobileSidebar() {
