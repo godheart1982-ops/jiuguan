@@ -12,6 +12,9 @@ import {
   catchUpLongTermMemories, rebuildLongTermMemory, isLongTermSummaryCurrent,
   LONG_TERM_GROUP_SIZE, LONG_TERM_RESIDENT_LIMIT
 } from '../services/memory-long-term.js';
+import {
+  auditMemoryState, applyAuditActions, AUDIT_EFFORT_OPTIONS
+} from '../services/memory-audit.js';
 
 function escapeHtml(text) {
   const div = document.createElement('div');
@@ -45,7 +48,49 @@ export function getArchivePage(archive, requestedPage = 1, pageSize = ARCHIVE_PA
 
 export function renderMemoryArchivePanel(options) {
   const { tab, state, archive, longTerm = [], recallLog, contentEl, chat, character, onChange, onData, rerender } = options;
+  const supplement = String(options.supplement || '');
+  const auditState = options.auditState || { effort: 'high', running: false, result: null, checked: [] };
   const onStatus = options.onStatus || (() => {});
+
+  function renderAuditPanelHtml() {
+    if (!auditState.result) return '';
+    const actions = auditState.result.actions || [];
+    const notes = auditState.result.notes || [];
+    const checkedCount = actions.filter((_, idx) => auditState.checked[idx] !== false).length;
+    const listHtml = actions.length
+      ? actions.map((act, idx) => `
+          <label class="memory-audit-item">
+            <input type="checkbox" class="audit-item-check" data-idx="${idx}" ${auditState.checked[idx] !== false ? 'checked' : ''}>
+            <div class="memory-audit-item-body">
+              <div class="memory-audit-item-head">
+                <span class="memory-audit-badge memory-audit-badge-${escapeHtml(act.type === 'merge_characters' ? 'merge' : (act.badge === '移除' || act.badge === '清空' ? 'remove' : 'update'))}">${escapeHtml(act.badge || '建议')}</span>
+                <span class="memory-audit-summary">${escapeHtml(act.summary)}</span>
+              </div>
+              ${act.detail ? `<div class="memory-audit-detail">${escapeHtml(act.detail)}</div>` : ''}
+              <div class="memory-audit-reason">依据：${escapeHtml(act.reason)}</div>
+            </div>
+          </label>`).join('')
+      : '<div class="memory-audit-clean">账本很干净，未发现需要清理的过期、重复或冲突项。</div>';
+    const notesHtml = notes.length
+      ? `<div class="memory-audit-notes"><strong>补充提醒（仅提示，不自动修改）：</strong><ul>${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul></div>`
+      : '';
+    return `
+      <div class="memory-audit-panel">
+        <div class="memory-audit-head">
+          <strong>自检建议（${actions.length} 项）</strong>
+          <div class="memory-audit-head-actions">
+            ${actions.length ? `
+              <button class="btn btn-ghost btn-small" id="audit-select-all" type="button">全选</button>
+              <button class="btn btn-ghost btn-small" id="audit-select-none" type="button">全不选</button>
+              <button class="btn btn-primary btn-small" id="audit-apply" type="button" ${checkedCount === 0 ? 'disabled' : ''}>应用选中项（${checkedCount}）</button>
+            ` : ''}
+            <button class="btn btn-ghost btn-small" id="audit-dismiss" type="button">收起</button>
+          </div>
+        </div>
+        <div class="memory-audit-list">${listHtml}</div>
+        ${notesHtml}
+      </div>`;
+  }
 
   function renderState() {
     const characters = state.characters.map((c, i) => `
@@ -76,6 +121,15 @@ export function renderMemoryArchivePanel(options) {
       <div class="memory-section">
         <div class="memory-section-title">当前状态账本</div>
         <div class="memory-section-hint" style="font-size:12px;color:#888;margin:2px 0 10px;">记录当前有效状态；角色卡提供初始一句话核心与设定，重要人物首次入库会补全核心、外貌、成年性癖与内外气质。核心只在身份、主要矛盾或长期处境变化时更新，其余字段也只按明确事件更新。未提到的旧状态不会变。${state.stale ? '<strong style="color:#d99;">旧轮次被编辑过，建议重建状态。</strong>' : ''}</div>
+        <div class="memory-audit-bar">
+          <label class="memory-audit-effort-label" for="state-audit-effort">单次思考</label>
+          <select class="form-input memory-audit-effort-select" id="state-audit-effort" ${auditState.running ? 'disabled' : ''}>
+            ${AUDIT_EFFORT_OPTIONS.map((opt) => `<option value="${opt.value}" ${auditState.effort === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+          </select>
+          <button class="btn btn-primary btn-small" id="state-audit-run" type="button" ${auditState.running ? 'disabled' : ''}>${auditState.running ? '自检中…' : '自检整理账本'}</button>
+          <span class="memory-audit-hint">临时覆盖本次副 API 思考等级，先看建议再勾选应用；三轴进度/性经历/XP 硬锁不改</span>
+        </div>
+        ${renderAuditPanelHtml()}
         <label class="form-label">当前场景</label>
         <textarea class="form-textarea" id="state-scene" rows="2" placeholder="日期时间、地点、在场人物">${escapeHtml(state.scene)}</textarea>
         <div class="memory-section-title" style="margin-top:16px;">人物当前状态（${state.characters.length}）</div>
@@ -93,6 +147,86 @@ export function renderMemoryArchivePanel(options) {
         <div style="margin-top:16px;"><button class="btn btn-danger btn-small" id="state-rebuild">从全部已入库原文重建状态</button></div>
       </div>`;
     contentEl.querySelector('#state-scene').addEventListener('input', (e) => { state.scene = e.target.value; onChange(); });
+    const effortEl = contentEl.querySelector('#state-audit-effort');
+    if (effortEl) {
+      effortEl.addEventListener('change', () => { auditState.effort = effortEl.value; });
+    }
+    const auditRunBtn = contentEl.querySelector('#state-audit-run');
+    if (auditRunBtn) {
+      auditRunBtn.addEventListener('click', async () => {
+        if (auditState.running) return;
+        auditState.running = true;
+        rerender();
+        const effortText = auditState.effort === 'follow' ? '跟随副 API' : auditState.effort;
+        onStatus(`正在用副 API（思考等级：${effortText}）自检账本…`, 'info', { key: 'memory-audit' });
+        try {
+          const result = await auditMemoryState(state, {
+            archive,
+            longTerm,
+            supplement,
+            reasoningEffort: auditState.effort,
+            usageContext: { characterId: character?.id, characterName: character?.name }
+          });
+          auditState.result = result;
+          auditState.checked = result.actions.map(() => true);
+          onStatus(
+            result.actions.length
+              ? `自检完成：发现 ${result.actions.length} 项可清理建议，勾选确认后点「应用选中项」`
+              : '自检完成：账本很干净，无需清理',
+            'success',
+            { key: 'memory-audit' }
+          );
+        } catch (err) {
+          onStatus('账本自检失败：' + (err.message || String(err)), 'error', { key: 'memory-audit' });
+        } finally {
+          auditState.running = false;
+          rerender();
+        }
+      });
+    }
+    contentEl.querySelectorAll('.audit-item-check').forEach((el) => {
+      el.addEventListener('change', () => {
+        const idx = Number(el.dataset.idx);
+        auditState.checked[idx] = el.checked;
+        const applyBtn = contentEl.querySelector('#audit-apply');
+        if (applyBtn && auditState.result) {
+          const count = auditState.result.actions.filter((_, i) => auditState.checked[i] !== false).length;
+          applyBtn.textContent = `应用选中项（${count}）`;
+          applyBtn.disabled = count === 0;
+        }
+      });
+    });
+    contentEl.querySelector('#audit-select-all')?.addEventListener('click', () => {
+      if (!auditState.result) return;
+      auditState.checked = auditState.result.actions.map(() => true);
+      rerender();
+    });
+    contentEl.querySelector('#audit-select-none')?.addEventListener('click', () => {
+      if (!auditState.result) return;
+      auditState.checked = auditState.result.actions.map(() => false);
+      rerender();
+    });
+    contentEl.querySelector('#audit-dismiss')?.addEventListener('click', () => {
+      auditState.result = null;
+      auditState.checked = [];
+      rerender();
+    });
+    contentEl.querySelector('#audit-apply')?.addEventListener('click', () => {
+      if (!auditState.result) return;
+      const selected = auditState.result.actions.filter((_, idx) => auditState.checked[idx] !== false);
+      if (!selected.length) return;
+      const { nextState, appliedCount } = applyAuditActions(state, selected);
+      state.scene = nextState.scene;
+      state.characters.splice(0, state.characters.length, ...nextState.characters);
+      state.promises.splice(0, state.promises.length, ...nextState.promises);
+      state.events.splice(0, state.events.length, ...nextState.events);
+      state.intel.splice(0, state.intel.length, ...nextState.intel);
+      auditState.result = null;
+      auditState.checked = [];
+      onChange();
+      onStatus(`已应用 ${appliedCount} 项自检修改到编辑草稿，确认无误后请点底部「保存」生效`, 'success', { key: 'memory-audit' });
+      rerender();
+    });
     contentEl.querySelectorAll('.state-char-name').forEach((el) => el.addEventListener('change', () => { state.characters[el.dataset.i].name = el.value.trim(); onChange(); }));
     contentEl.querySelectorAll('.state-char-field').forEach((el) => el.addEventListener('change', () => { state.characters[el.dataset.i][el.dataset.key] = el.value.trim(); onChange(); }));
     contentEl.querySelectorAll('.state-promise-text').forEach((el) => el.addEventListener('change', () => { state.promises[el.dataset.i].text = el.value.trim(); onChange(); }));

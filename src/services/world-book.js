@@ -282,16 +282,18 @@ export function partitionDefaultWorldBookEntries(entries) {
  * 普通世界书与默认破甲分别注入：默认破甲不再混在第5段，而由调用方放到 system 末尾。
  */
 export async function resolveWorldBookInjectionParts(character, historyMessages, userMessage) {
-  if (!character) return { worldBookBlock: '', finalBlock: '', allBlock: '' };
+  if (!character) return { worldBookBlock: '', finalBlock: '', allBlock: '', regularEntries: [], finalEntries: [] };
   const settings = normalizeWorldBookSettings(character.worldBook);
-  if (!settings.enabled) return { worldBookBlock: '', finalBlock: '', allBlock: '' };
+  if (!settings.enabled) return { worldBookBlock: '', finalBlock: '', allBlock: '', regularEntries: [], finalEntries: [] };
   const pool = await collectCharacterWorldBookEntries(character);
   const selected = activateWorldBookEntries(pool, historyMessages, userMessage, settings);
   const { regular, finalEntries } = partitionDefaultWorldBookEntries(selected);
   return {
     worldBookBlock: formatWorldBookBlock(regular),
     finalBlock: finalEntries.map((entry) => String(entry.content || '').trim()).filter(Boolean).join('\n\n'),
-    allBlock: formatWorldBookBlock(selected)
+    allBlock: formatWorldBookBlock(selected),
+    regularEntries: regular,
+    finalEntries
   };
 }
 

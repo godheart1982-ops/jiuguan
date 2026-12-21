@@ -3,6 +3,7 @@ import { getCharacter, getAvatarDataUrl, listChats, getChat, saveChat, deleteCha
 import { buildBranchedChat } from '../services/chat-branch.js';
 import { DEFAULT_AUTO_ADVANCE_PROMPT } from '../services/narrative-rules.js';
 import { openMemoryEditor, migrateMemory } from './memory-editor.js';
+import { openContextInspectorModal } from './chat/chat-context-modal.js';
 import { countTokens } from '../utils/tokenizer.js';
 import { isSearchReady, runWebSearch, formatSearchReferenceBrief, buildSearchQueryFromInput, extractUrlContent } from '../services/search-api.js';
 import {
@@ -128,6 +129,7 @@ export async function renderChat(container, characterId, chatId) {
   toolsPanel.innerHTML = `
     <div class="chat-tools-grid">
       <button class="chat-tool-btn" id="btn-memory" title="编辑当前状态与原文记忆">${icon('layers', { size: 16 })}<span>记忆</span></button>
+      <button class="chat-tool-btn" id="btn-context-inspector" title="查看本轮上下文 Token 构成与缓存占比">${icon('chart', { size: 16 })}<span>上下文</span></button>
       <button class="chat-tool-btn" id="btn-author-note" title="作者注释：不进记录，按深度插进每次请求">${icon('edit', { size: 16 })}<span>作者注释</span></button>
       <button class="chat-tool-btn" id="btn-new-chat" title="新建对话">${icon('plus', { size: 16 })}<span>新对话</span></button>
       <button class="chat-tool-btn" id="btn-refresh-chat" title="刷新当前对话（重新读取最新内容）">${icon('refresh', { size: 16 })}<span>刷新</span></button>
@@ -879,6 +881,17 @@ export async function renderChat(container, characterId, chatId) {
   // 编辑记忆
   document.getElementById('btn-memory').addEventListener('click', () => {
     openMemoryEditor(currentChat, character, renderMessages);
+  });
+
+  // 上下文构成透视
+  document.getElementById('btn-context-inspector').addEventListener('click', () => {
+    const inputEl = document.getElementById('chat-input');
+    openContextInspectorModal({
+      chat: currentChat,
+      character,
+      draftText: inputEl ? inputEl.value : '',
+      webSearchRef: mountedSearch ? mountedSearch.brief : ''
+    });
   });
 
   // 编辑角色

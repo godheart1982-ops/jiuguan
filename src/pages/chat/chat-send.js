@@ -16,6 +16,7 @@ import { buildActionOptionContext } from '../../services/action-options.js';
 import { prepareContinueBase, buildContinueMessages, mergeContinuationText } from '../../services/continue-helper.js';
 import { updateGenerationForeground } from '../../services/foreground.js';
 import { ensurePollinationsAnchors } from '../../services/image-gen.js';
+import { saveLastContextSnapshot, updateLastContextSnapshotUsage } from '../../services/context-inspector.js';
 import { countTokens } from '../../utils/tokenizer.js';
 import { escapeHtml, scrollToBottom, isNearBottom, extractThinkingForDisplay } from './chat-utils.js';
 import { normalizePollinationsUrls, extractImageSeeds } from './chat-image.js';
@@ -157,6 +158,7 @@ export function createSendController(deps) {
       let recalledTurns = [];
       let rawWindowTurnIds = [];
       let rawWindowOverride = RECENT_RAW_TURNS;
+      const recallMeta = { ran: false, durationMs: 0, count: 0, detailCount: 0, failed: false };
       if (character.memoryEnabled !== false && !isMeta && chat.memory) {
         const pastRounds = getAllRounds(history).filter((r) => !r.user.meta);
         // 本地检查总结进度：尚未整理的连续新轮次全部携带原文
@@ -164,6 +166,8 @@ export function createSendController(deps) {
         const excludedTurnIds = pastRounds.slice(-rawWindowOverride).map(turnIdOf);
         rawWindowTurnIds = excludedTurnIds;
         if (shouldRunMemoryRecall(chat.memory, { userMessage: userMsg.content, excludeTurnIds: excludedTurnIds })) {
+          const recallStartAt = Date.now();
+          recallMeta.ran = true;
           try {
             showMemoryStatus('正在查找相关历史对话…', 'info');
             const latest = pastRounds[pastRounds.length - 1] || null;
@@ -176,6 +180,9 @@ export function createSendController(deps) {
               excludeTurnIds: excludedTurnIds
             });
             recalledTurns = result.recalls;
+            recallMeta.durationMs = Date.now() - recallStartAt;
+            recallMeta.count = recalledTurns.length;
+            recallMeta.detailCount = recalledTurns.filter((r) => r && r.detail === true).length;
             await saveChat(chat).catch(() => {});
             if (recalledTurns.length) {
               showMemoryStatus('已召回历史轮次：' + recalledTurns.map((r) => `第${r.entry.round ?? '—'}轮`).join('、'), 'success');
@@ -183,11 +190,14 @@ export function createSendController(deps) {
               showMemoryStatus('历史记忆核对完成（无需额外召回）', 'success', { duration: 2500 });
             }
           } catch (e) {
+            recallMeta.durationMs = Date.now() - recallStartAt;
+            recallMeta.failed = true;
             console.warn('历史记忆召回失败，继续使用当前状态与最近原文:', e);
             showMemoryStatus('本轮记忆召回失败，已按当前状态继续', 'warning');
           }
         }
       }
+      let capturedSnapshot = null;
       const messages = await buildMessages(
         character,
         history,
@@ -200,7 +210,8 @@ export function createSendController(deps) {
           authorNote: chat.authorNote || null,
           recalledTurns,
           rawWindowTurnIds,
-          rawWindowOverride
+          rawWindowOverride,
+          onBreakdown: (snap) => { capturedSnapshot = snap; }
         }
       );
 
@@ -256,12 +267,24 @@ export function createSendController(deps) {
       // 流式请求，逐字显示；同时定期保存中间结果，方便切角色卡后回来能看到
       // 会话 ID 设为当前对话 id：自定义请求头（如 opencode Go 的 x-opencode-session）按此路由；
       // 后台记忆/补全任务沿用同一会话（都属于这个对话），语义正确
+      if (capturedSnapshot) {
+        capturedSnapshot.round = userMsg.round;
+        capturedSnapshot.createdAt = new Date().toISOString();
+        capturedSnapshot.recall = recallMeta;
+        capturedSnapshot.status = 'streaming';
+        saveLastContextSnapshot(chat.id, capturedSnapshot);
+      }
       setRequestSessionId(chat.id);
       stopBtn.classList.remove('hidden');
       let lastSaveTime = 0;
       const SAVE_INTERVAL = 1000;
+      const streamStartAt = Date.now();
+      let streamUsage = null;
       await new Promise((resolve) => {
         abortController = sendChatStream(messages, {
+          onUsage: (u) => {
+            streamUsage = u;
+          },
           onChunk: (chunk) => {
             if (assistantMsg.content === 'AI 正在输入…') {
               assistantMsg.content = '';
@@ -282,6 +305,14 @@ export function createSendController(deps) {
             }
           },
           onError: async (message) => {
+            updateLastContextSnapshotUsage(chat.id, {
+              usage: streamUsage,
+              format: (config.api && config.api.format) || 'openai',
+              durationMs: Date.now() - streamStartAt,
+              outputChars: 0,
+              aborted: false,
+              failed: true
+            });
             assistantMsg.content = `（生成失败：${message}）`;
             syncActiveSwipe(assistantMsg);
             if (contentEl) {
@@ -292,6 +323,14 @@ export function createSendController(deps) {
             resolve();
           },
           onDone: async (fullContent, aborted) => {
+            updateLastContextSnapshotUsage(chat.id, {
+              usage: streamUsage,
+              format: (config.api && config.api.format) || 'openai',
+              durationMs: Date.now() - streamStartAt,
+              outputChars: (fullContent || assistantMsg.content || '').length,
+              aborted: Boolean(aborted),
+              failed: false
+            });
             if (contentEl) contentEl.classList.remove('streaming-cursor');
             if (!aborted) {
               assistantMsg.content = fullContent || assistantMsg.content;

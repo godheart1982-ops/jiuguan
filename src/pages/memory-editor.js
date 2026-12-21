@@ -78,6 +78,8 @@ export async function openMemoryEditor(chat, character, onUpdate) {
   );
   // 对话补充设定（本地副本，保存时写回 chat.memory.supplement；常驻注入 system，仅本对话生效）
   let supplementEdit = String((chat.memory && chat.memory.supplement) || '');
+  // 手动账本自检临时状态（仅在编辑器打开期间保留，支持切页签不丢自检清单）
+  const auditState = { effort: 'high', running: false, result: null, checked: [] };
   // 主记忆页签：state 当前状态 / archive 对话索引 / recalls 召回记录；其余为既有辅助页签
   let activeTab = 'state';
 
@@ -209,6 +211,8 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         state: stateEdit,
         archive: archiveEdit,
         longTerm: longTermSummariesEdit,
+        supplement: supplementEdit,
+        auditState,
         archivePage,
         onArchivePage: (page) => { archivePage = page; },
         recallLog: recallLogEdit,
