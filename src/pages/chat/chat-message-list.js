@@ -33,6 +33,9 @@ export function createMessageListController(ctx) {
     onActionOptionToggle,
     onActionOptionFill,
     getSelectedActionOptions,
+    onQaRefresh,
+    onQaDismiss,
+    onQaRun,
     onAfterRender,
     showMemoryStatus,
     els
@@ -125,7 +128,10 @@ export function createMessageListController(ctx) {
           onContinue,
           onActionOptionToggle,
           onActionOptionFill,
-          getSelectedActionOptions
+          getSelectedActionOptions,
+          onQaRefresh,
+          onQaDismiss,
+          onQaRun
         }
       );
     }

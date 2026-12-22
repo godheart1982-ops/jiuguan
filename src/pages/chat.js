@@ -1,5 +1,5 @@
 import { navigate } from '../app.js';
-import { getCharacter, getAvatarDataUrl, listChats, getChat, saveChat, deleteChat, getConfig, readChatPing, deleteChatPing, deleteGeneratedImage, createUUID } from '../services/storage.js';
+import { getCharacter, getAvatarDataUrl, listChats, getChat, saveChat, deleteChat, getConfig, saveConfig, readChatPing, deleteChatPing, deleteGeneratedImage, createUUID } from '../services/storage.js';
 import { buildBranchedChat } from '../services/chat-branch.js';
 import { DEFAULT_AUTO_ADVANCE_PROMPT } from '../services/narrative-rules.js';
 import { openMemoryEditor, migrateMemory } from './memory-editor.js';
@@ -7,7 +7,7 @@ import { openContextInspectorModal } from './chat/chat-context-modal.js';
 import { countTokens } from '../utils/tokenizer.js';
 import { isSearchReady, runWebSearch, formatSearchReferenceBrief, buildSearchQueryFromInput, extractUrlContent } from '../services/search-api.js';
 import {
-  escapeHtml, defaultAvatarUrl, scrollToBottom, renderEmptyChat
+  escapeHtml, defaultAvatarUrl, scrollToBottom, isNearBottom, renderEmptyChat
 } from './chat/chat-utils.js';
 import {
   applyImageUiFromConfig,
@@ -21,6 +21,9 @@ import { createSendController } from './chat/chat-send.js';
 import { normalizeAuthorNote } from '../services/author-note.js';
 import { extractActionOptions, composeActionOptionMessage } from '../services/action-options.js';
 import { beginNewSwipe, activateSwipe, discardInactiveSwipes, syncActiveSwipe, activeSwipeIndex, imagePathsLostByDiscard } from './chat/chat-swipes.js';
+import { buildQaRevisionHint, dismissReplyQaReport } from '../services/reply-qa.js';
+import { countUnreadSideStories } from '../services/side-story.js';
+import { openSideStoryDrawer, refreshOpenSideStoryDrawer } from './chat/chat-sidestory-drawer.js';
 import { turnIdOf, truncateMemoryForResend, emptyMemoryState } from '../services/memory-engine.js';
 import { icon } from '../utils/icons.js';
 import { resolveEnterSends, isCoarsePointer } from '../utils/ui-prefs.js';
@@ -31,6 +34,7 @@ const chatDrafts = new Map();
 
 // 输入框展开高度依赖窗口高度；同一时刻只保留一个 resize 监听，避免每次渲染聊天页叠加
 let activeResizeHandler = null;
+let activeConfigUpdateHandler = null;
 
 export async function renderChat(container, characterId, chatId) {
   container.innerHTML = '';
@@ -130,6 +134,8 @@ export async function renderChat(container, characterId, chatId) {
     <div class="chat-tools-grid">
       <button class="chat-tool-btn" id="btn-memory" title="编辑当前状态与原文记忆">${icon('layers', { size: 16 })}<span>记忆</span></button>
       <button class="chat-tool-btn" id="btn-context-inspector" title="查看本轮上下文 Token 构成与缓存占比">${icon('chart', { size: 16 })}<span>上下文</span></button>
+      <button class="chat-tool-btn" id="btn-tool-sidestory" title="打开周边动态与番外剧场">${icon('sparkles', { size: 16 })}<span>番外动态</span></button>
+      <button class="chat-tool-btn" id="btn-tool-director" title="快捷开关：发送前与召回并发生成极短防跑偏提醒">${icon('compass', { size: 16 })}<span>导演简报：关</span></button>
       <button class="chat-tool-btn" id="btn-author-note" title="作者注释：不进记录，按深度插进每次请求">${icon('edit', { size: 16 })}<span>作者注释</span></button>
       <button class="chat-tool-btn" id="btn-new-chat" title="新建对话">${icon('plus', { size: 16 })}<span>新对话</span></button>
       <button class="chat-tool-btn" id="btn-refresh-chat" title="刷新当前对话（重新读取最新内容）">${icon('refresh', { size: 16 })}<span>刷新</span></button>
@@ -169,6 +175,16 @@ export async function renderChat(container, characterId, chatId) {
   scrollBottomBtn.setAttribute('aria-label', '回到底部');
   scrollBottomBtn.innerHTML = icon('arrowDown', { size: 18 });
   chatContainer.appendChild(scrollBottomBtn);
+
+  // 周边动态 / 番外剧场悬浮球（独立于回到底部，上方错开）
+  const sideStoryFab = document.createElement('button');
+  sideStoryFab.type = 'button';
+  sideStoryFab.className = 'chat-sidestory-fab hidden';
+  sideStoryFab.id = 'btn-side-story-fab';
+  sideStoryFab.title = '番外 · 周边动态';
+  sideStoryFab.setAttribute('aria-label', '番外 · 周边动态');
+  sideStoryFab.innerHTML = `${icon('sparkles', { size: 18 })}<span class="chat-sidestory-badge hidden" id="side-story-badge">0</span>`;
+  chatContainer.appendChild(sideStoryFab);
 
   // 输入区
   const inputArea = document.createElement('div');
@@ -289,6 +305,9 @@ export async function renderChat(container, characterId, chatId) {
     onActionOptionToggle: (...args) => handleActionOptionToggle(...args),
     onActionOptionFill: (...args) => handleActionOptionFill(...args),
     getSelectedActionOptions: () => selectedOptionNumbers,
+    onQaRefresh: (...args) => handleQaRefresh(...args),
+    onQaDismiss: (...args) => handleQaDismiss(...args),
+    onQaRun: (...args) => handleQaRun(...args),
     onAfterRender: () => syncActionOptionUi(),
     showMemoryStatus,
     els: {
@@ -353,8 +372,52 @@ export async function renderChat(container, characterId, chatId) {
     renderMessages,
     handleRefresh,
     handleSwipe,
-    illustration: { processSeedreamMarkers, showSeedreamLoading }
+    illustration: { processSeedreamMarkers, showSeedreamLoading },
+    onSideStoryUpdate: () => {
+      syncSideStoryFab();
+      refreshOpenSideStoryDrawer();
+    }
   });
+
+  async function syncSideStoryFab() {
+    const cfg = await getConfig().catch(() => ({}));
+    const enabled = cfg.behavior?.sideStoryEnabled !== false;
+    sideStoryFab.classList.toggle('hidden', !enabled);
+    const badgeEl = sideStoryFab.querySelector('#side-story-badge');
+    if (badgeEl) {
+      const unread = countUnreadSideStories(currentChat);
+      badgeEl.textContent = unread > 99 ? '99+' : String(unread);
+      badgeEl.classList.toggle('hidden', unread <= 0);
+    }
+    const directorBtn = document.getElementById('btn-tool-director');
+    if (directorBtn) {
+      const directorOn = cfg.behavior?.directorBriefEnabled === true;
+      directorBtn.classList.toggle('active', directorOn);
+      const labelEl = directorBtn.querySelector('span');
+      if (labelEl) labelEl.textContent = directorOn ? '导演简报：开' : '导演简报：关';
+    }
+  }
+  syncSideStoryFab();
+
+  if (activeConfigUpdateHandler) window.removeEventListener('jiuguan:config-updated', activeConfigUpdateHandler);
+  activeConfigUpdateHandler = () => {
+    if (!sideStoryFab.isConnected) {
+      window.removeEventListener('jiuguan:config-updated', activeConfigUpdateHandler);
+      activeConfigUpdateHandler = null;
+      return;
+    }
+    syncSideStoryFab();
+  };
+  window.addEventListener('jiuguan:config-updated', activeConfigUpdateHandler);
+
+  const openSideStory = () => {
+    openSideStoryDrawer({
+      getChat: () => currentChat,
+      character,
+      onBadgeSync: () => syncSideStoryFab()
+    });
+  };
+  sideStoryFab.addEventListener('click', openSideStory);
   // 本轮挂载的联网参考（仅内存；发送时注入 buildMessages，不写聊天历史/记忆）
   let mountedSearch = null; // { query, brief, items }
 
@@ -628,6 +691,53 @@ export async function renderChat(container, characterId, chatId) {
     await sendController.generate(currentChat.messages.length - 1, { webSearchRef });
   });
 
+  function handleQaDismiss(msg) {
+    if (!msg || !msg.timestamp) return;
+    dismissReplyQaReport(currentChat.id, msg.timestamp, activeSwipeIndex(msg));
+    const follow = isNearBottom(messagesContainer);
+    const prevTop = messagesContainer.scrollTop;
+    renderMessages(follow);
+    if (!follow) messagesContainer.scrollTop = prevTop;
+  }
+
+  function handleQaRun(assistantIndex) {
+    if (sendController.isGenerating()) {
+      showMemoryStatus('生成中，请稍后再质检', 'info');
+      return;
+    }
+    sendController.runQa(assistantIndex);
+  }
+
+  async function handleQaRefresh(assistantIndex, report) {
+    if (sendController.isGenerating()) {
+      alert('请等待当前生成完成后再重刷');
+      return;
+    }
+    if (assistantIndex !== currentChat.messages.length - 1) {
+      alert('只能重刷最近一次回复');
+      return;
+    }
+    let userIndex = -1;
+    for (let i = assistantIndex - 1; i >= 0; i--) {
+      if (currentChat.messages[i].role === 'user') {
+        userIndex = i;
+        break;
+      }
+    }
+    if (userIndex === -1) {
+      alert('找不到对应的用户消息，无法重刷');
+      return;
+    }
+    const hint = buildQaRevisionHint(report);
+    const assistantMsg = currentChat.messages[assistantIndex];
+    selectedOptionNumbers = [];
+    syncActionOptionUi();
+    beginNewSwipe(assistantMsg);
+    assistantMsg.content = 'AI 正在输入…';
+    syncActiveSwipe(assistantMsg);
+    await sendController.generate(userIndex, { reuseMessage: assistantMsg, qaRevisionHint: hint });
+  }
+
   function handleActionOptionToggle(num) {
     if (sendController.isGenerating()) return;
     const idx = selectedOptionNumbers.indexOf(num);
@@ -812,6 +922,7 @@ export async function renderChat(container, characterId, chatId) {
     currentChat.memory.state = emptyMemoryState();
     currentChat.memory.recallLog = [];
     currentChat.memory.engineStartedAt = new Date().toISOString();
+    currentChat.sideStories = [];
     delete currentChat.memory.shortTermBatchCounter;
     if (character.greeting) {
       currentChat.messages.push({
@@ -822,6 +933,7 @@ export async function renderChat(container, characterId, chatId) {
     }
     selectedOptionNumbers = [];
     await saveChat(currentChat);
+    syncSideStoryFab();
     renderMessages();
   });
 
@@ -877,6 +989,25 @@ export async function renderChat(container, characterId, chatId) {
   }
 
   document.getElementById('btn-author-note').addEventListener('click', openAuthorNoteEditor);
+  document.getElementById('btn-tool-sidestory').addEventListener('click', () => {
+    toolsPanel.classList.add('hidden');
+    document.getElementById('btn-tools')?.classList.remove('active');
+    openSideStory();
+  });
+  document.getElementById('btn-tool-director').addEventListener('click', async () => {
+    const cfg = await getConfig().catch(() => null);
+    if (!cfg) return;
+    if (!cfg.behavior || typeof cfg.behavior !== 'object') cfg.behavior = {};
+    const next = !(cfg.behavior.directorBriefEnabled === true);
+    cfg.behavior.directorBriefEnabled = next;
+    await saveConfig(cfg).catch(() => {});
+    await syncSideStoryFab();
+    showMemoryStatus(
+      next ? '已开启发送前「执行导演简报」（与召回并发，可能增加数秒等待）' : '已关闭发送前「执行导演简报」',
+      next ? 'success' : 'info',
+      { duration: 3000 }
+    );
+  });
 
   // 编辑记忆
   document.getElementById('btn-memory').addEventListener('click', () => {

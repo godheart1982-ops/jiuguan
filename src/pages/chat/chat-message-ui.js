@@ -8,6 +8,7 @@ import {
   swipeCount, activeSwipeIndex, isActiveSwipeAborted, syncActiveSwipe
 } from './chat-swipes.js';
 import { markMessageMemoryEdited } from '../../services/memory-engine.js';
+import { getReplyQaReport, QA_CATEGORY_LABELS, QA_SEVERITY_LABELS } from '../../services/reply-qa.js';
 import { icon } from '../../utils/icons.js';
 
 export async function createNewChat(character) {
@@ -85,7 +86,7 @@ export function appendMessage(container, msg, avatarUrl, currentChat, onRefresh,
   const isUser = msg.role === 'user';
   const isLastMessage = currentChat.messages.length > 0 && currentChat.messages[currentChat.messages.length - 1] === msg;
 
-  const { onContinue, onActionOptionToggle, onActionOptionFill, getSelectedActionOptions } = extraHandlers || {};
+  const { onContinue, onActionOptionToggle, onActionOptionFill, getSelectedActionOptions, onQaRefresh, onQaDismiss, onQaRun } = extraHandlers || {};
 
   // 操作按钮：AI 最后一条 → 滑动候选 + 续写 + 刷新；用户最后一条 → 编辑并重发
   let actionsHtml = '';
@@ -130,16 +131,87 @@ export function appendMessage(container, msg, avatarUrl, currentChat, onRefresh,
     messageContentHtml = isAssistant ? renderAssistantDisplay(_disp.body) : renderMarkdown(_disp.body);
   }
 
+  const qaReport = (isAssistant && msg.round !== 0 && msg.meta !== true)
+    ? getReplyQaReport(currentChat.id, msg, activeSwipeIndex(msg))
+    : null;
+  let qaHtml = '';
+  if (qaReport && !qaReport.passed && Array.isArray(qaReport.issues) && qaReport.issues.length > 0) {
+    const hasHigh = qaReport.issues.some((it) => it && it.severity === 'high');
+    const issueRows = qaReport.issues.map((it) => {
+      const cat = QA_CATEGORY_LABELS[it.category] || it.category;
+      const sev = QA_SEVERITY_LABELS[it.severity] || it.severity;
+      return `
+        <div class="reply-qa-item">
+          <div class="reply-qa-item-head">
+            <span class="reply-qa-sev reply-qa-sev-${escapeHtml(it.severity || 'medium')}">${escapeHtml(sev)}</span>
+            <span class="reply-qa-cat">${escapeHtml(cat)}</span>
+            <span class="reply-qa-summary">${escapeHtml(it.summary || '')}</span>
+          </div>
+          ${it.evidence ? `<div class="reply-qa-evidence">片段：${escapeHtml(it.evidence)}</div>` : ''}
+          ${it.fixHint ? `<div class="reply-qa-fix">建议：${escapeHtml(it.fixHint)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+    const qaRefreshBtn = (isLastMessage && onQaRefresh)
+      ? '<button type="button" class="btn btn-ghost btn-small btn-qa-refresh">带修正提示重刷</button>'
+      : '';
+    const qaDismissBtn = onQaDismiss
+      ? '<button type="button" class="btn btn-ghost btn-small btn-qa-dismiss">忽略</button>'
+      : '';
+    qaHtml = `
+      <div class="reply-qa-bar collapsed${hasHigh ? ' has-high' : ''}">
+        <div class="reply-qa-head">
+          <button type="button" class="reply-qa-toggle">
+            <span class="reply-qa-title">质检提示（${qaReport.issues.length}）</span>
+            <span class="reply-qa-toggle-label">展开</span>
+          </button>
+          <div class="reply-qa-actions">${qaRefreshBtn}${qaDismissBtn}</div>
+        </div>
+        <div class="reply-qa-list">${issueRows}</div>
+      </div>
+    `;
+  }
+
   wrapper.innerHTML = `
     <div class="message-body">
       ${thinkingHtml}
       <div class="message-content markdown-body">${messageContentHtml}</div>
+      ${qaHtml}
       <div class="message-footer">
         ${actionsHtml}
         <div class="message-meta">${roundHtml}<span class="message-time">${timeStr}</span>${abortedHtml}</div>
       </div>
     </div>
   `;
+
+  // 静默质检提示条事件
+  const qaBarEl = wrapper.querySelector('.reply-qa-bar');
+  if (qaBarEl && qaReport) {
+    const qaToggle = qaBarEl.querySelector('.reply-qa-toggle');
+    if (qaToggle) {
+      qaToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const collapsed = qaBarEl.classList.toggle('collapsed');
+        const label = qaToggle.querySelector('.reply-qa-toggle-label');
+        if (label) label.textContent = collapsed ? '展开' : '收起';
+      });
+    }
+    const qaRefreshBtn = qaBarEl.querySelector('.btn-qa-refresh');
+    if (qaRefreshBtn && onQaRefresh) {
+      qaRefreshBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const index = currentChat.messages.findIndex(m => m.timestamp === msg.timestamp && m.role === 'assistant');
+        if (index !== -1) onQaRefresh(index, qaReport);
+      });
+    }
+    const qaDismissBtn = qaBarEl.querySelector('.btn-qa-dismiss');
+    if (qaDismissBtn && onQaDismiss) {
+      qaDismissBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onQaDismiss(msg);
+      });
+    }
+  }
 
   // 思考过程折叠展开
   const thinkingEl = wrapper.querySelector('.message-thinking');
@@ -227,6 +299,13 @@ export function appendMessage(container, msg, avatarUrl, currentChat, onRefresh,
       label: '复制原文',
       action: () => navigator.clipboard.writeText(msg.content)
     },
+    ...(isAssistant && msg.round !== 0 && msg.meta !== true && onQaRun ? [{
+      label: '质检此条回复',
+      action: () => {
+        const index = currentChat.messages.findIndex(m => m.timestamp === msg.timestamp && m.role === 'assistant');
+        if (index !== -1) onQaRun(index);
+      }
+    }] : []),
     ...(onBranch ? [{
       label: '从这里分支',
       action: () => {

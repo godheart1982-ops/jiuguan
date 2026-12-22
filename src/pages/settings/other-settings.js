@@ -2,6 +2,10 @@ import { getConfig, saveConfig, exportAllData, importAllData } from '../../servi
 import { Capacitor } from '@capacitor/core';
 import { refreshCharacters } from '../../app.js';
 import { DEFAULT_AUTO_ADVANCE_PROMPT } from '../../services/narrative-rules.js';
+import { WORLD_SIM_EFFORT_OPTIONS } from '../../services/world-sim.js';
+import { REPLY_QA_EFFORT_OPTIONS } from '../../services/reply-qa.js';
+import { SIDE_STORY_CHANNELS, SIDE_STORY_EFFORT_OPTIONS } from '../../services/side-story.js';
+import { DIRECTOR_BRIEF_EFFORT_OPTIONS } from '../../services/director-brief.js';
 import {
   normalizeWebdavConfig,
   webdavTestConnection,
@@ -91,6 +95,69 @@ export async function renderOtherSettingsModal() {
               <span>欲望驱动与自主行动（反待机/欲望阻力博弈/情感亲密主动/场外推进）</span>
             </label>
             <div class="form-hint">总则的五条子规则，默认全开，仅在总开关开启时生效。按模型病灶微调：如某模型爱说教可只保留「拥抱非理性」，全部关闭则整段不注入。</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="setting-world-sim-enabled" ${behavior.worldSimEnabled !== false ? 'checked' : ''}>
+              <span>跨时段后台活世界模拟（不在场 NPC 独立推进）</span>
+            </label>
+            <div class="form-hint">当剧情时间跨天或同日推进 ≥3 小时后，异步调用副 API 按人设尺度推演不在场重要 NPC 的行动、事件推进与私密动向（仅上帝视角写入记忆编辑器「场外」页签，不会剧透给主控；偶发产生 1 条自然外部接触钩子）。</div>
+          </div>
+          <div class="form-group" style="margin-left: 24px; margin-top: -8px;">
+            <label class="form-label" for="setting-world-sim-effort">活世界模拟思考等级</label>
+            <select class="form-input" id="setting-world-sim-effort" style="max-width: 240px;">
+              ${WORLD_SIM_EFFORT_OPTIONS.map((opt) => `<option value="${escapeHtml(opt.value)}" ${(behavior.worldSimEffort || 'none') === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+            </select>
+            <div class="form-hint">仅对后台活世界模拟生效，不改动副 API 默认设置。</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="setting-reply-qa-enabled" ${behavior.replyQaEnabled !== false ? 'checked' : ''}>
+              <span>回复后静默质检哨兵（仅检出问题时提示）</span>
+            </label>
+            <div class="form-hint">每条回复定稿后异步调用副 API 检查 OOC/边界失守、信息越界、连贯性冲突、AI 腔/抢戏与模块缺失。无问题时完全静默不打扰；结果仅存内存不落盘。</div>
+          </div>
+          <div class="form-group" style="margin-left: 24px; margin-top: -8px;">
+            <label class="form-label" for="setting-reply-qa-effort">质检哨兵思考等级</label>
+            <select class="form-input" id="setting-reply-qa-effort" style="max-width: 240px;">
+              ${REPLY_QA_EFFORT_OPTIONS.map((opt) => `<option value="${escapeHtml(opt.value)}" ${(behavior.replyQaEffort || 'none') === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+            </select>
+            <div class="form-hint">默认关闭思考以换取最快响应，仅对质检哨兵生效。</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="setting-sidestory-enabled" ${behavior.sideStoryEnabled !== false ? 'checked' : ''}>
+              <span>主界面悬浮「周边动态 / 番外剧场」</span>
+            </label>
+            <div class="form-hint">开启后聊天页右侧显示悬浮球，点击可看角色朋友圈/小红书、私密日记、闺蜜吐槽和匿名论坛吃瓜。内容独立保存，不进聊天历史、不进记忆、0 主 API token。</div>
+          </div>
+          <div class="form-group" style="margin-left: 24px; margin-top: -8px;">
+            <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="setting-sidestory-auto" ${behavior.sideStoryAuto !== false ? 'checked' : ''}>
+              <span>每轮回复后后台自动刷新 1 条并亮红点提醒</span>
+            </label>
+            <div class="form-row" style="gap: 8px; flex-wrap: wrap; margin-top: 6px;">
+              <select class="form-input" id="setting-sidestory-channel" style="max-width: 210px;">
+                ${SIDE_STORY_CHANNELS.map((opt) => `<option value="${escapeHtml(opt.value)}" ${(behavior.sideStoryChannel || 'auto') === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+              </select>
+              <select class="form-input" id="setting-sidestory-effort" style="max-width: 230px;">
+                ${SIDE_STORY_EFFORT_OPTIONS.map((opt) => `<option value="${escapeHtml(opt.value)}" ${(behavior.sideStoryEffort || 'none') === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-hint">自动模式推荐选「智能匹配」：出门/聚会刷朋友圈或吃瓜贴，独处/私密戏写私密日记或闺蜜吐槽。</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+              <input type="checkbox" id="setting-director-brief-enabled" ${behavior.directorBriefEnabled === true ? 'checked' : ''}>
+              <span>发送前「执行导演简报」（默认关闭，可从工具面板快捷开关）</span>
+            </label>
+            <div class="form-hint">开启后，每次发送时与前置历史召回并发调用副 API，为本轮主笔生成 0～5 条极短防跑偏提醒（情绪惯性、知情边界、临期约定、多 NPC 摩擦）。发完即弃，不进历史；可能增加数秒首字等待，建议仅在群戏或复杂冲突时打开。</div>
+          </div>
+          <div class="form-group" style="margin-left: 24px; margin-top: -8px;">
+            <label class="form-label" for="setting-director-brief-effort">导演简报思考等级</label>
+            <select class="form-input" id="setting-director-brief-effort" style="max-width: 240px;">
+              ${DIRECTOR_BRIEF_EFFORT_OPTIONS.map((opt) => `<option value="${escapeHtml(opt.value)}" ${(behavior.directorBriefEffort || 'none') === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}
+            </select>
           </div>
           <div class="form-group">
             <label class="form-label">空发送推演指令</label>
@@ -219,7 +286,17 @@ export async function renderOtherSettingsModal() {
       immersiveIrrational: document.getElementById('setting-immersive-irrational').checked,
       immersiveTexture: document.getElementById('setting-immersive-texture').checked,
       immersiveInnerLife: document.getElementById('setting-immersive-innerlife').checked,
-      immersiveAgency: document.getElementById('setting-immersive-agency').checked
+      immersiveAgency: document.getElementById('setting-immersive-agency').checked,
+      worldSimEnabled: document.getElementById('setting-world-sim-enabled').checked,
+      worldSimEffort: document.getElementById('setting-world-sim-effort').value || 'none',
+      replyQaEnabled: document.getElementById('setting-reply-qa-enabled').checked,
+      replyQaEffort: document.getElementById('setting-reply-qa-effort').value || 'none',
+      sideStoryEnabled: document.getElementById('setting-sidestory-enabled').checked,
+      sideStoryAuto: document.getElementById('setting-sidestory-auto').checked,
+      sideStoryChannel: document.getElementById('setting-sidestory-channel').value || 'auto',
+      sideStoryEffort: document.getElementById('setting-sidestory-effort').value || 'none',
+      directorBriefEnabled: document.getElementById('setting-director-brief-enabled').checked,
+      directorBriefEffort: document.getElementById('setting-director-brief-effort').value || 'none'
     };
     // WebDAV（坚果云）
     const prevWebdav = normalizeWebdavConfig(latestConfig.webdav);
@@ -236,6 +313,7 @@ export async function renderOtherSettingsModal() {
     });
 
     await saveConfig(latestConfig);
+    window.dispatchEvent(new CustomEvent('jiuguan:config-updated'));
     closeModal();
   });
 

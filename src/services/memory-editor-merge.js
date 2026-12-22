@@ -38,6 +38,10 @@ export function mergeMemoryEditorSnapshots(base, local, latest) {
     longTermSummaries: mergeById(
       safeBase.longTermSummaries, safeLocal.longTermSummaries, safeLatest.longTermSummaries, 'id'
     ),
-    recallLog: sameJson(safeBase.recallLog, safeLocal.recallLog) ? safeLatest.recallLog : safeLocal.recallLog
+    recallLog: sameJson(safeBase.recallLog, safeLocal.recallLog) ? safeLatest.recallLog : safeLocal.recallLog,
+    worldSim: sameJson(safeBase.worldSim, safeLocal.worldSim) ? safeLatest.worldSim : safeLocal.worldSim,
+    promoteIgnored: sameJson(safeBase.promoteIgnored, safeLocal.promoteIgnored)
+      ? safeLatest.promoteIgnored
+      : safeLocal.promoteIgnored
   };
 }

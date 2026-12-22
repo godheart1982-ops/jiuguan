@@ -37,7 +37,17 @@ function createDefaultConfig() {
     },
     behavior: {
       autoCompleteLastModule: false,
-      memoryCorrection: true
+      memoryCorrection: true,
+      worldSimEnabled: true,
+      worldSimEffort: 'none',
+      replyQaEnabled: true,
+      replyQaEffort: 'none',
+      sideStoryEnabled: true,
+      sideStoryAuto: true,
+      sideStoryChannel: 'auto',
+      sideStoryEffort: 'none',
+      directorBriefEnabled: false,
+      directorBriefEffort: 'none'
     },
     search: {
       enabled: false,
@@ -194,6 +204,60 @@ const CONFIG_STEPS = [
         }
       }
     }
+  },
+  {
+    name: 'behavior 活世界模拟默认值',
+    migrate(config) {
+      if (!config.behavior || typeof config.behavior !== 'object') config.behavior = {};
+      if (config.behavior.worldSimEnabled === undefined || config.behavior.worldSimEnabled === null) {
+        config.behavior.worldSimEnabled = true;
+      }
+      if (!config.behavior.worldSimEffort) {
+        config.behavior.worldSimEffort = 'none';
+      }
+    }
+  },
+  {
+    name: 'behavior 回复后静默质检默认值',
+    migrate(config) {
+      if (!config.behavior || typeof config.behavior !== 'object') config.behavior = {};
+      if (config.behavior.replyQaEnabled === undefined || config.behavior.replyQaEnabled === null) {
+        config.behavior.replyQaEnabled = true;
+      }
+      if (!config.behavior.replyQaEffort) {
+        config.behavior.replyQaEffort = 'none';
+      }
+    }
+  },
+  {
+    name: 'behavior 周边动态番外悬浮窗默认值',
+    migrate(config) {
+      if (!config.behavior || typeof config.behavior !== 'object') config.behavior = {};
+      if (config.behavior.sideStoryEnabled === undefined || config.behavior.sideStoryEnabled === null) {
+        config.behavior.sideStoryEnabled = true;
+      }
+      if (config.behavior.sideStoryAuto === undefined || config.behavior.sideStoryAuto === null) {
+        config.behavior.sideStoryAuto = true;
+      }
+      if (!config.behavior.sideStoryChannel) {
+        config.behavior.sideStoryChannel = 'auto';
+      }
+      if (!config.behavior.sideStoryEffort) {
+        config.behavior.sideStoryEffort = 'none';
+      }
+    }
+  },
+  {
+    name: 'behavior 发送前执行导演简报默认值',
+    migrate(config) {
+      if (!config.behavior || typeof config.behavior !== 'object') config.behavior = {};
+      if (config.behavior.directorBriefEnabled === undefined || config.behavior.directorBriefEnabled === null) {
+        config.behavior.directorBriefEnabled = false;
+      }
+      if (!config.behavior.directorBriefEffort) {
+        config.behavior.directorBriefEffort = 'none';
+      }
+    }
   }
 ];
 
@@ -313,6 +377,40 @@ const CHAT_STEPS = [
           if (typeof v.img !== 'string') v.img = '';
         }
       }
+    }
+  },
+  {
+    name: 'memory.worldSim 活世界模拟状态默认值',
+    migrate(chat) {
+      if (!chat.memory || typeof chat.memory !== 'object') return;
+      if (!chat.memory.worldSim || typeof chat.memory.worldSim !== 'object' || Array.isArray(chat.memory.worldSim)) {
+        chat.memory.worldSim = { lastSceneTime: '', lastCheck: '', pendingHooks: [], log: [], chronicle: [] };
+        return;
+      }
+      if (typeof chat.memory.worldSim.lastSceneTime !== 'string') chat.memory.worldSim.lastSceneTime = '';
+      if (typeof chat.memory.worldSim.lastCheck !== 'string') chat.memory.worldSim.lastCheck = '';
+      if (!Array.isArray(chat.memory.worldSim.pendingHooks)) chat.memory.worldSim.pendingHooks = [];
+      if (!Array.isArray(chat.memory.worldSim.log)) chat.memory.worldSim.log = [];
+      if (!Array.isArray(chat.memory.worldSim.chronicle)) chat.memory.worldSim.chronicle = [];
+    }
+  },
+  {
+    name: 'sideStories 周边动态列表默认值',
+    migrate(chat) {
+      if (!Array.isArray(chat.sideStories)) chat.sideStories = [];
+    }
+  },
+  {
+    name: 'memory.promoteIgnored 升格忽略名单默认值',
+    migrate(chat) {
+      if (!chat.memory || typeof chat.memory !== 'object') return;
+      const raw = chat.memory.promoteIgnored;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        chat.memory.promoteIgnored = { characters: [], locations: [] };
+        return;
+      }
+      if (!Array.isArray(raw.characters)) raw.characters = [];
+      if (!Array.isArray(raw.locations)) raw.locations = [];
     }
   }
 ];

@@ -6,9 +6,10 @@
 import { getConfig } from './storage.js';
 import { THINKING_PREFILL } from './api-messages.js';
 import { wrapCallbacksWithPrefill, resolvePrefillUrl, sendChatStreamAuto, parseSSELine, makeOpenAISSEParser } from './api-transport.js';
-import { buildCustomHeaders } from './api-headers.js';
+import { buildCustomHeaders, getRequestSessionId } from './api-headers.js';
 import { sendChatAnthropic, sendChatStreamAnthropic } from './api-anthropic.js';
 import { recordUsage } from './token-stats.js';
+import { recordLastTurnSubApiCall } from './context-inspector.js';
 
 /**
  * 发送非流式聊天请求，一次性返回完整回复
@@ -25,11 +26,43 @@ export async function sendChat(messages, options = {}) {
   }
 
   if ((useApi.format || 'openai') === 'anthropic') {
-    const result = await sendChatAnthropic(messages, useApi);
-    if (result && result.usage) {
-      recordUsage(result.usage, 'anthropic', { ...options.usageContext, model: useApi.model });
+    const startAt = Date.now();
+    const uCtx = options.usageContext || {};
+    const trackSubApi = uCtx.kind === 'memory' || Boolean(uCtx.subTask);
+    const trackChatId = uCtx.chatId || options.chatId || getRequestSessionId();
+    try {
+      const result = await sendChatAnthropic(messages, useApi);
+      if (result && result.usage) {
+        recordUsage(result.usage, 'anthropic', { ...uCtx, model: useApi.model });
+      }
+      if (trackSubApi && trackChatId) {
+        recordLastTurnSubApiCall(trackChatId, {
+          subTask: uCtx.subTask || 'memory',
+          label: uCtx.subLabel || '',
+          model: useApi.model,
+          format: 'anthropic',
+          usage: result && result.usage ? result.usage : null,
+          durationMs: Date.now() - startAt,
+          failed: false,
+          turnRound: uCtx.turnRound
+        });
+      }
+      return result ? result.content : '';
+    } catch (err) {
+      if (trackSubApi && trackChatId) {
+        recordLastTurnSubApiCall(trackChatId, {
+          subTask: uCtx.subTask || 'memory',
+          label: uCtx.subLabel || '',
+          model: useApi.model,
+          format: 'anthropic',
+          usage: null,
+          durationMs: Date.now() - startAt,
+          failed: true,
+          turnRound: uCtx.turnRound
+        });
+      }
+      throw err;
     }
-    return result ? result.content : '';
   }
 
   const body = {
@@ -63,6 +96,10 @@ export async function sendChat(messages, options = {}) {
   };
 
   // 自动重试一次：仅对网络错误、429、5xx 重试；4xx（除429）直接报错
+  const startAt = Date.now();
+  const uCtx = options.usageContext || {};
+  const trackSubApi = uCtx.kind === 'memory' || Boolean(uCtx.subTask);
+  const trackChatId = uCtx.chatId || options.chatId || getRequestSessionId();
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -86,7 +123,19 @@ export async function sendChat(messages, options = {}) {
       }
       const data = await response.json();
       if (data.usage) {
-        recordUsage(data.usage, 'openai', { ...options.usageContext, model: useApi.model });
+        recordUsage(data.usage, 'openai', { ...uCtx, model: useApi.model });
+      }
+      if (trackSubApi && trackChatId) {
+        recordLastTurnSubApiCall(trackChatId, {
+          subTask: uCtx.subTask || 'memory',
+          label: uCtx.subLabel || '',
+          model: useApi.model,
+          format: 'openai',
+          usage: data.usage || null,
+          durationMs: Date.now() - startAt,
+          failed: false,
+          turnRound: uCtx.turnRound
+        });
       }
       const msg = data.choices?.[0]?.message;
       const content = msg?.content || '';
@@ -101,11 +150,37 @@ export async function sendChat(messages, options = {}) {
       lastError = e;
       const status = e._status;
       // 4xx（除 429）直接报错，重试没有意义
-      if (status && status >= 400 && status < 500 && status !== 429) throw e;
+      if (status && status >= 400 && status < 500 && status !== 429) {
+        if (trackSubApi && trackChatId) {
+          recordLastTurnSubApiCall(trackChatId, {
+            subTask: uCtx.subTask || 'memory',
+            label: uCtx.subLabel || '',
+            model: useApi.model,
+            format: 'openai',
+            usage: null,
+            durationMs: Date.now() - startAt,
+            failed: true,
+            turnRound: uCtx.turnRound
+          });
+        }
+        throw e;
+      }
       if (attempt === 0) {
         await new Promise(r => setTimeout(r, status === 429 ? 1000 : 500));
       }
     }
+  }
+  if (trackSubApi && trackChatId) {
+    recordLastTurnSubApiCall(trackChatId, {
+      subTask: uCtx.subTask || 'memory',
+      label: uCtx.subLabel || '',
+      model: useApi.model,
+      format: 'openai',
+      usage: null,
+      durationMs: Date.now() - startAt,
+      failed: true,
+      turnRound: uCtx.turnRound
+    });
   }
   throw lastError;
 }

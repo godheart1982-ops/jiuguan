@@ -14,6 +14,7 @@ import { resolveCardPrompt } from './prompt-library.js';
 import { formatCurrentMemoryState, formatRecentMemoryIndexes, formatRecalledTurns, RECENT_RAW_TURNS, sceneTimeFromText } from './memory-engine.js';
 import { formatLongTermMemories } from './memory-long-term.js';
 import { buildContextSnapshot } from './context-inspector.js';
+import { formatPendingWorldHooksBlock, formatRelevantWorldChronicleBlock, buildOffscreenTimeAnchor } from './world-sim.js';
 
 // 思维链预填充文本：开启后追加为 messages 最后一条 assistant 消息，强制模型从此处续写
 export const THINKING_PREFILL = '<思考>';
@@ -216,6 +217,34 @@ export async function buildMessages(character, historyMessages, userMessage, mem
     systemContent += '\n\n' + currentStateBlock;
     pushBreakdown('currentState', '当前状态账本', 'dynamic', currentStateBlock);
   }
+  const worldChronicleBlock = (!metaCommand && memoryOn)
+    ? formatRelevantWorldChronicleBlock(memory, memory && memory.state, stateMentionText)
+    : '';
+  if (worldChronicleBlock) {
+    systemContent += '\n\n' + worldChronicleBlock;
+    pushBreakdown('worldChronicle', '场外往事（按人物唤醒）', 'dynamic', worldChronicleBlock);
+  }
+  const storyAssistantsForTime = Array.isArray(historyMessages)
+    ? historyMessages.filter((m) => m && m.role === 'assistant' && !m.meta)
+    : [];
+  const prevSceneTime = storyAssistantsForTime.length >= 2
+    ? sceneTimeFromText(storyAssistantsForTime[storyAssistantsForTime.length - 2].content)
+    : '';
+  const hasOffscreenNpcs = (Array.isArray(memory?.state?.characters)
+    && memory.state.characters.some((c) => String(c?.presence || '').trim() !== '在场'))
+    || (Array.isArray(character?.offscreenRoles) && character.offscreenRoles.length > 0);
+  const offscreenTimeAnchor = (!metaCommand && memoryOn && latestSceneTime && hasOffscreenNpcs)
+    ? buildOffscreenTimeAnchor({
+        currentSceneTime: latestSceneTime,
+        prevSceneTime,
+        lastSimSceneTime: (memory && memory.worldSim && memory.worldSim.lastSceneTime) || '',
+        hasOffscreenNpcs
+      })
+    : '';
+  if (offscreenTimeAnchor) {
+    systemContent += '\n\n' + offscreenTimeAnchor;
+    pushBreakdown('offscreenTimeAnchor', '不在场时间锚', 'dynamic', offscreenTimeAnchor);
+  }
   const recentIndexBlock = memoryOn ? formatRecentMemoryIndexes(memory, {
     recalledTurns: options && options.recalledTurns,
     rawWindowTurnIds: options && options.rawWindowTurnIds
@@ -231,6 +260,16 @@ export async function buildMessages(character, historyMessages, userMessage, mem
       ? `${recalledList.length} 条（含 ${recalledDetailCount} 条详细原文）`
       : `${recalledList.length} 条摘要`;
     pushBreakdown('recalledTurns', '召回的历史记忆', 'dynamic', recalledBlock, recallLabel);
+  }
+
+  // 场外活世界模拟产生的外部接触钩子：仅在本次发送消费时注入
+  const pendingWorldHooks = Array.isArray(options && options.pendingWorldHooks) ? options.pendingWorldHooks : [];
+  const worldHooksBlock = (!metaCommand && memoryOn && pendingWorldHooks.length)
+    ? formatPendingWorldHooksBlock(pendingWorldHooks)
+    : '';
+  if (worldHooksBlock) {
+    systemContent += '\n\n' + worldHooksBlock;
+    pushBreakdown('worldSimHooks', '场外外部接触钩子', 'dynamic', worldHooksBlock, `${Math.min(pendingWorldHooks.length, 2)} 条`);
   }
 
   // 对话补充设定：用户手动维护的单档覆盖补丁（记忆编辑器「补充」页签）；
@@ -314,22 +353,35 @@ export async function buildMessages(character, historyMessages, userMessage, mem
   const userContent = webSearchRef
     ? (webSearchRef + '\n\n【用户本轮输入】\n' + userMessage)
     : userMessage;
-  // 选项事实边界 + 人设校准紧跟本轮输入，仅存在于 API 请求；元指令无需注入，人设校准可在「其他设置 → 生成行为」关闭
+  const qaRevisionHint = (options && options.qaRevisionHint) ? String(options.qaRevisionHint).trim() : '';
+  const directorBrief = (options && options.directorBrief) ? String(options.directorBrief).trim() : '';
+  // 选项事实边界 + 导演简报 + 质检修正提示 + 人设校准紧跟本轮输入，仅存在于 API 请求；元指令无需注入，人设校准可在「其他设置 → 生成行为」关闭
   const calibrationOn = !(config.behavior && config.behavior.characterCalibration === false);
   const requestUserContent = metaCommand
     ? userContent
-    : [userContent, actionOptionContext, calibrationOn ? CHARACTER_CALIBRATION_RULE : ''].filter(Boolean).join('\n\n');
+    : [userContent, qaRevisionHint, actionOptionContext, directorBrief, calibrationOn ? CHARACTER_CALIBRATION_RULE : ''].filter(Boolean).join('\n\n');
   messages.push({
     role: 'user',
     content: requestUserContent
   });
+  const userInputBreakdownContent = metaCommand
+    ? userContent
+    : [userContent, qaRevisionHint, actionOptionContext, calibrationOn ? CHARACTER_CALIBRATION_RULE : ''].filter(Boolean).join('\n\n');
   pushBreakdown(
     'userInput',
     '本轮用户输入与校准',
     'dynamic',
-    requestUserContent,
-    [webSearchRef ? '含联网参考' : '', actionOptionContext ? '含选项边界' : '', (!metaCommand && calibrationOn) ? '含人设校准' : ''].filter(Boolean).join(' · ')
+    userInputBreakdownContent,
+    [
+      webSearchRef ? '含联网参考' : '',
+      qaRevisionHint ? '含质检修正' : '',
+      actionOptionContext ? '含选项边界' : '',
+      (!metaCommand && calibrationOn) ? '含人设校准' : ''
+    ].filter(Boolean).join(' · ')
   );
+  if (!metaCommand && directorBrief) {
+    pushBreakdown('directorBrief', '执行导演简报（本轮临时）', 'dynamic', directorBrief);
+  }
 
   // 作者注释：元指令轮不插。插在预填充之前，深度 0 时紧挨本次生成，预填充仍是最后一条。
   const authorNoteInjected = !metaCommand && shouldInjectAuthorNote(options.authorNote, storyUserTurnCount(historyMessages) + 1);

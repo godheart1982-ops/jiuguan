@@ -156,9 +156,31 @@ function stringArray(value, limit = 12) {
 
 export function sceneTimeFromText(text) {
   const raw = String(text || '');
-  const date = /📅日期[:：]\s*([^🕑\n]+)/u.exec(raw);
-  const time = /🕑时间[:：]\s*([^【\n]+)/u.exec(raw);
-  return [date && date[1].trim(), time && time[1].trim()].filter(Boolean).join(' ');
+  if (!raw.trim()) return '';
+  let dateVal = '';
+  let timeVal = '';
+
+  const emojiDate = /[📅📆🗓]\uFE0F?\s*日期[:：]\s*([^🕑🕐🕒🕓🕔🕕🕖🕗🕘🕙🕚🕛🕜🕝🕞🕟🕠🕡🕢🕣🕤🕥🕦🕧⏰⏱⌚⏳\n]+)/u.exec(raw);
+  if (emojiDate) {
+    dateVal = emojiDate[1].trim();
+  } else {
+    const plainDate = /(?:^|[\s|│])日期[:：]\s*([^\n|│]+?)(?=\s+(?:[🕐-🕧⏰⏱⌚⏳]\uFE0F?\s*)?时间[:：]|$|\n)/u.exec(raw);
+    if (plainDate && /[\d第]/.test(plainDate[1])) {
+      dateVal = plainDate[1].trim();
+    }
+  }
+
+  const emojiTime = /[🕐-🕧⏰⏱⌚⏳]\uFE0F?\s*时间[:：]\s*([^【\n]+)/u.exec(raw);
+  if (emojiTime) {
+    timeVal = emojiTime[1].trim();
+  } else {
+    const plainTime = /(?:^|[\s|│])时间[:：]\s*([^【\n|│]+)/u.exec(raw);
+    if (plainTime && /(?:\d|凌晨|清晨|早上|早晨|上午|中午|正午|下午|傍晚|黄昏|晚上|夜间|夜里|夜晚|深夜|午夜|半夜)/.test(plainTime[1])) {
+      timeVal = plainTime[1].trim();
+    }
+  }
+
+  return [dateVal, timeVal].filter(Boolean).join(' ');
 }
 
 function normalizeIndexCard(raw, fallbackText) {
@@ -713,7 +735,7 @@ AI：${rawTurn.assistantText}`;
   const raw = await sendChat([
     { role: 'system', content: '你是原文记忆索引与状态抽取助手。只输出合法 JSON，不输出解释。' },
     { role: 'user', content: prompt }
-  ], { api, usageContext: { kind: 'memory' } });
+  ], { api, usageContext: { kind: 'memory', subTask: 'memoryArchive', subLabel: '记忆索引与状态' } });
   const parsed = parseJson(raw);
   entry.index = normalizeIndexCard(parsed && (parsed.index || parsed.card), rawTurn.userText + ' ' + rawTurn.assistantText);
   return {
@@ -955,7 +977,7 @@ ${JSON.stringify(cards)}`;
   const raw = await sendChat([
     { role: 'system', content: '你是分级历史检索器。只输出合法 JSON，宁缺毋滥，禁止编造 turnId。' },
     { role: 'user', content: prompt }
-  ], { api, usageContext: { kind: 'memory' } });
+  ], { api, usageContext: { kind: 'memory', subTask: 'recall', subLabel: '历史记忆召回' } });
   const parsed = parseJson(raw);
   const rows = Array.isArray(parsed) ? parsed : (parsed && (parsed.recall || parsed.recalls)) || [];
   const scope = parsed && !Array.isArray(parsed) && ['none', 'normal', 'specific', 'review'].includes(parsed.scope) ? parsed.scope : 'normal';

@@ -7,6 +7,9 @@ import {
   getLastContextSnapshot,
   updateLastContextSnapshotUsage,
   clearContextSnapshots,
+  beginLastTurnSubApiStats,
+  recordLastTurnSubApiCall,
+  getLastTurnSubApiSummary,
   formatDurationMs
 } from '../src/services/context-inspector.js';
 
@@ -114,4 +117,63 @@ test('formatDurationMs: 覆盖毫秒/秒/分钟格式', () => {
   assert.equal(formatDurationMs(420), '420ms');
   assert.equal(formatDurationMs(3250), '3.3s');
   assert.equal(formatDurationMs(125000), '2m 5s');
+});
+
+test('上一轮副 API 实耗统计: 汇总、缓存命中、思考 token、跨轮隔离与新轮重置', () => {
+  clearContextSnapshots();
+  beginLastTurnSubApiStats('chat-sub', 10);
+
+  recordLastTurnSubApiCall('chat-sub', {
+    subTask: 'directorBrief',
+    model: 'deepseek-v4.1-flash',
+    format: 'openai',
+    usage: { prompt_tokens: 2000, prompt_cache_hit_tokens: 1000, completion_tokens: 120 },
+    durationMs: 2500,
+    turnRound: 10
+  });
+  recordLastTurnSubApiCall('chat-sub', {
+    subTask: 'replyQa',
+    model: 'deepseek-v4.1-flash',
+    format: 'openai',
+    usage: { prompt_tokens: 3000, prompt_cache_hit_tokens: 1500, completion_tokens: 280, completion_tokens_details: { reasoning_tokens: 80 } },
+    durationMs: 4100,
+    turnRound: 10
+  });
+  recordLastTurnSubApiCall('chat-sub', {
+    subTask: 'sideStory',
+    model: 'deepseek-v4.1-flash',
+    format: 'openai',
+    usage: null,
+    durationMs: 800,
+    failed: true,
+    turnRound: 10
+  });
+  // 旧轮慢任务不应串入第 10 轮
+  recordLastTurnSubApiCall('chat-sub', {
+    subTask: 'memoryArchive',
+    model: 'deepseek-v4.1-flash',
+    format: 'openai',
+    usage: { prompt_tokens: 9999, completion_tokens: 999 },
+    durationMs: 1000,
+    turnRound: 9
+  });
+
+  const sum = getLastTurnSubApiSummary('chat-sub', 10);
+  assert.equal(sum.count, 3);
+  assert.equal(sum.failedCount, 1);
+  assert.equal(sum.hasUsage, true);
+  assert.equal(sum.totalInput, 5000);
+  assert.equal(sum.cacheRead, 2500);
+  assert.equal(sum.cacheHitRate, 50);
+  assert.equal(sum.output, 400);
+  assert.equal(sum.reasoning, 80);
+  assert.equal(sum.totalDurationMs, 7400);
+
+  // 查询不匹配的轮次返回空汇总
+  assert.equal(getLastTurnSubApiSummary('chat-sub', 11).count, 0);
+
+  // 新一轮清空上一轮统计
+  beginLastTurnSubApiStats('chat-sub', 11);
+  assert.equal(getLastTurnSubApiSummary('chat-sub', 11).count, 0);
+  clearContextSnapshots();
 });

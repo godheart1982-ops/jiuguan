@@ -15,6 +15,10 @@ import {
 import {
   auditMemoryState, applyAuditActions, AUDIT_EFFORT_OPTIONS
 } from '../services/memory-audit.js';
+import {
+  generatePromoteDraft, PROMOTE_EFFORT_OPTIONS
+} from '../services/entity-promote.js';
+import { countTokens } from '../utils/tokenizer.js';
 
 function escapeHtml(text) {
   const div = document.createElement('div');
@@ -50,6 +54,24 @@ export function renderMemoryArchivePanel(options) {
   const { tab, state, archive, longTerm = [], recallLog, contentEl, chat, character, onChange, onData, rerender } = options;
   const supplement = String(options.supplement || '');
   const auditState = options.auditState || { effort: 'high', running: false, result: null, checked: [] };
+  const promoteState = options.promoteState || {
+    open: false,
+    threshold: 3,
+    effort: 'low',
+    candidates: { characters: [], locations: [], totalCount: 0 },
+    customKind: 'character',
+    customName: '',
+    generating: false,
+    generatingLabel: '',
+    draft: null,
+    target: 'worldBook',
+    addToOffscreenRoles: false,
+    saving: false
+  };
+  const promoteIgnored = options.promoteIgnored || { characters: [], locations: [] };
+  const onRefreshPromote = options.onRefreshPromote || (async () => {});
+  const onIgnorePromote = options.onIgnorePromote || (async () => {});
+  const onCommitPromotedDraft = options.onCommitPromotedDraft || (async () => {});
   const onStatus = options.onStatus || (() => {});
 
   function renderAuditPanelHtml() {
@@ -92,6 +114,186 @@ export function renderMemoryArchivePanel(options) {
       </div>`;
   }
 
+  function renderPromotePanelHtml() {
+    if (!promoteState.open) return '';
+    const chars = Array.isArray(promoteState.candidates?.characters) ? promoteState.candidates.characters : [];
+    const locs = Array.isArray(promoteState.candidates?.locations) ? promoteState.candidates.locations : [];
+    const ignoredChars = Array.isArray(promoteIgnored.characters) ? promoteIgnored.characters : [];
+    const ignoredLocs = Array.isArray(promoteIgnored.locations) ? promoteIgnored.locations : [];
+    const ignoredTotal = ignoredChars.length + ignoredLocs.length;
+
+    const effortOptionsHtml = PROMOTE_EFFORT_OPTIONS.map((opt) =>
+      `<option value="${escapeHtml(opt.value)}" ${promoteState.effort === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+    ).join('');
+
+    const thresholdOptionsHtml = [
+      [2, '≥ 2 轮'],
+      [3, '≥ 3 轮（默认）'],
+      [5, '≥ 5 轮']
+    ].map(([val, label]) =>
+      `<option value="${val}" ${Number(promoteState.threshold) === val ? 'selected' : ''}>${label}</option>`
+    ).join('');
+
+    if (promoteState.draft) {
+      const draft = promoteState.draft;
+      const isLoc = draft.kind === 'location';
+      const draftTokens = countTokens(draft.content || '');
+      const selectedTarget = (isLoc && promoteState.target === 'characterModule')
+        ? 'worldBook'
+        : (promoteState.target || 'worldBook');
+      promoteState.target = selectedTarget;
+      const hasRoster = Array.isArray(character?.offscreenRoles)
+        && character.offscreenRoles.some((n) => String(n || '').trim());
+      const keysText = Array.isArray(draft.keys) ? draft.keys.join('、') : String(draft.keys || '');
+      const evStats = draft.evidenceStats
+        ? `汇总 ${draft.evidenceStats.indexCount || 0} 条索引 · ${draft.evidenceStats.excerptCount || 0} 段正文切片`
+        : '可自由编辑后确认收录';
+
+      return `
+        <div class="promote-panel">
+          <div class="promote-head">
+            <div>
+              <strong>${isLoc ? '草稿预览 · 新地点' : '草稿预览 · 新 NPC'}「${escapeHtml(draft.title || draft.name || '')}」</strong>
+              <div class="promote-meta">${escapeHtml(evStats)}</div>
+            </div>
+            <div class="promote-head-actions">
+              <button class="btn btn-ghost btn-small" id="promote-draft-regen" type="button" ${promoteState.generating || promoteState.saving ? 'disabled' : ''}>${promoteState.generating ? '生成中…' : '重新生成'}</button>
+              <button class="btn btn-ghost btn-small" id="promote-draft-cancel" type="button" ${promoteState.saving ? 'disabled' : ''}>返回列表</button>
+            </div>
+          </div>
+
+          <div class="promote-draft-grid">
+            <label class="promote-field">
+              <span>${isLoc ? '地点规范名称' : '角色完整全名'}</span>
+              <input class="form-input" id="promote-draft-title" value="${escapeHtml(draft.title || '')}" ${promoteState.saving ? 'disabled' : ''}>
+            </label>
+            <label class="promote-field">
+              <span>触发关键词（顿号或逗号分隔，世界书按需触发）</span>
+              <input class="form-input" id="promote-draft-keys" value="${escapeHtml(keysText)}" ${promoteState.saving ? 'disabled' : ''}>
+            </label>
+            <label class="promote-field">
+              <div class="promote-field-row">
+                <span>设定正文（可直接修改）</span>
+                <span class="promote-meta" id="promote-draft-tokens">约 ${draftTokens} tokens</span>
+              </div>
+              <textarea class="form-textarea" id="promote-draft-content" rows="10" ${promoteState.saving ? 'disabled' : ''}>${escapeHtml(draft.content || '')}</textarea>
+            </label>
+          </div>
+
+          <div class="promote-targets">
+            <div class="promote-targets-title">选择收录去向</div>
+            <label class="promote-target-opt ${selectedTarget === 'worldBook' ? 'is-active' : ''}">
+              <input type="radio" name="promote-target" value="worldBook" ${selectedTarget === 'worldBook' ? 'checked' : ''} ${promoteState.saving ? 'disabled' : ''}>
+              <div>
+                <div class="promote-target-name">写入本卡专属世界书（推荐）</div>
+                <div class="promote-meta">关键词触发 · 不可被递归激活 · 平时 0 常驻 token（同名条目会覆盖更新）</div>
+              </div>
+            </label>
+            ${isLoc ? '' : `
+              <label class="promote-target-opt ${selectedTarget === 'characterModule' ? 'is-active' : ''}">
+                <input type="radio" name="promote-target" value="characterModule" ${selectedTarget === 'characterModule' ? 'checked' : ''} ${promoteState.saving ? 'disabled' : ''}>
+                <div>
+                  <div class="promote-target-name">升格为角色卡配角模块</div>
+                  <div class="promote-meta">静态常驻 system（预计每轮新增约 <span id="promote-module-tokens">${draftTokens}</span> tokens，影响该卡所有存档）</div>
+                  <div class="promote-subopt ${selectedTarget === 'characterModule' ? '' : 'hidden'}" id="promote-offscreen-wrap">
+                    <label class="promote-subcheck">
+                      <input type="checkbox" id="promote-add-offscreen" ${promoteState.addToOffscreenRoles ? 'checked' : ''} ${promoteState.saving ? 'disabled' : ''}>
+                      <span>同时加入不在场重要 NPC 名单（offscreenRoles）</span>
+                    </label>
+                    ${hasRoster ? '' : '<div class="promote-meta">当前未启用白名单（全自动），勾选将自动保留已有角色并加入此人</div>'}
+                  </div>
+                </div>
+              </label>
+            `}
+            <label class="promote-target-opt ${selectedTarget === 'supplement' ? 'is-active' : ''}">
+              <input type="radio" name="promote-target" value="supplement" ${selectedTarget === 'supplement' ? 'checked' : ''} ${promoteState.saving ? 'disabled' : ''}>
+              <div>
+                <div class="promote-target-name">仅追加到本对话补充设定</div>
+                <div class="promote-meta">单档隔离，不改角色卡本体（适合通用模拟器或仅限当前存档；会占常驻 token）</div>
+              </div>
+            </label>
+          </div>
+
+          <div class="promote-footer">
+            <button class="btn btn-primary btn-small" id="promote-draft-commit" type="button" ${promoteState.saving || promoteState.generating ? 'disabled' : ''}>${promoteState.saving ? '收录中…' : '确认收录'}</button>
+          </div>
+        </div>`;
+    }
+
+    const renderCard = (item) => {
+      const kindLabel = item.kind === 'location' ? 'location' : 'character';
+      const aliasText = Array.isArray(item.aliases) && item.aliases.length ? `（别名：${item.aliases.join('、')}）` : '';
+      const roundRange = Number.isFinite(item.lastRound) ? ` · 最近第 ${item.lastRound} 轮` : '';
+      const coreLine = item.core ? `<div class="promote-item-core">${escapeHtml(item.core)}</div>` : '';
+      const busy = Boolean(promoteState.generating);
+      const isThisBusy = busy && promoteState.generatingLabel === `${kindLabel}:${item.name}`;
+      return `
+        <div class="promote-item">
+          <div class="promote-item-body">
+            <div class="promote-item-head">
+              <strong>${escapeHtml(item.name)}</strong>
+              ${aliasText ? `<span class="promote-meta">${escapeHtml(aliasText)}</span>` : ''}
+              <span class="promote-count-tag">出现 ${item.count} 轮${escapeHtml(roundRange)}</span>
+            </div>
+            ${coreLine}
+          </div>
+          <div class="promote-item-actions">
+            <button class="btn btn-primary btn-small btn-promote-draft" type="button"
+              data-kind="${kindLabel}" data-name="${escapeHtml(item.name)}"
+              data-aliases="${escapeHtml((item.aliases || []).join('|'))}"
+              ${busy ? 'disabled' : ''}>${isThisBusy ? '草拟中…' : '草拟设定'}</button>
+            <button class="btn btn-ghost btn-small btn-promote-ignore" type="button"
+              data-kind="${kindLabel}" data-name="${escapeHtml(item.name)}"
+              ${busy ? 'disabled' : ''}>忽略</button>
+          </div>
+        </div>`;
+    };
+
+    const ignoredHtml = ignoredTotal ? `
+      <details class="promote-ignored-box">
+        <summary>已忽略名单（${ignoredTotal}）</summary>
+        <div class="promote-ignored-list">
+          ${ignoredChars.map((n) => `<span class="promote-ignored-chip">NPC：${escapeHtml(n)} <button type="button" class="btn-promote-restore" data-kind="character" data-name="${escapeHtml(n)}">恢复</button></span>`).join('')}
+          ${ignoredLocs.map((n) => `<span class="promote-ignored-chip">地点：${escapeHtml(n)} <button type="button" class="btn-promote-restore" data-kind="location" data-name="${escapeHtml(n)}">恢复</button></span>`).join('')}
+        </div>
+      </details>` : '';
+
+    return `
+      <div class="promote-panel">
+        <div class="promote-head">
+          <div>
+            <strong>高频新 NPC / 新地点升格建卡</strong>
+            <div class="promote-meta">本地扫描历史索引（0 token），点「草拟设定」由副 API 汇总后人工确认收录</div>
+          </div>
+          <div class="promote-head-actions">
+            <select class="form-input promote-select" id="promote-threshold" ${promoteState.generating ? 'disabled' : ''}>${thresholdOptionsHtml}</select>
+            <select class="form-input promote-select" id="promote-effort" ${promoteState.generating ? 'disabled' : ''}>${effortOptionsHtml}</select>
+            <button class="btn btn-ghost btn-small" id="promote-dismiss" type="button">收起</button>
+          </div>
+        </div>
+
+        <div class="promote-group">
+          <div class="promote-group-title">待升格新 NPC（${chars.length}）</div>
+          ${chars.length ? `<div class="promote-list">${chars.map(renderCard).join('')}</div>` : '<div class="promote-empty">暂无达到阈值且未建档的新 NPC</div>'}
+        </div>
+
+        <div class="promote-group">
+          <div class="promote-group-title">待升格新地点（${locs.length}）</div>
+          ${locs.length ? `<div class="promote-list">${locs.map(renderCard).join('')}</div>` : '<div class="promote-empty">暂无达到阈值且未建档的新地点</div>'}
+        </div>
+
+        <div class="promote-custom-row">
+          <select class="form-input promote-custom-kind" id="promote-custom-kind" ${promoteState.generating ? 'disabled' : ''}>
+            <option value="character" ${promoteState.customKind !== 'location' ? 'selected' : ''}>新 NPC</option>
+            <option value="location" ${promoteState.customKind === 'location' ? 'selected' : ''}>新地点</option>
+          </select>
+          <input class="form-input" id="promote-custom-name" value="${escapeHtml(promoteState.customName || '')}" placeholder="手动输入任意角色名或地点名直接草拟（不限出现轮次）" ${promoteState.generating ? 'disabled' : ''}>
+          <button class="btn btn-ghost btn-small" id="promote-custom-run" type="button" ${promoteState.generating ? 'disabled' : ''}>${promoteState.generating && promoteState.generatingLabel.startsWith('custom:') ? '草拟中…' : '草拟设定'}</button>
+        </div>
+        ${ignoredHtml}
+      </div>`;
+  }
+
   function renderState() {
     const characters = state.characters.map((c, i) => `
       <div class="memory-card">
@@ -127,9 +329,11 @@ export function renderMemoryArchivePanel(options) {
             ${AUDIT_EFFORT_OPTIONS.map((opt) => `<option value="${opt.value}" ${auditState.effort === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
           </select>
           <button class="btn btn-primary btn-small" id="state-audit-run" type="button" ${auditState.running ? 'disabled' : ''}>${auditState.running ? '自检中…' : '自检整理账本'}</button>
+          <button class="btn btn-ghost btn-small promote-toggle-btn ${promoteState.open ? 'is-open' : ''}" id="state-promote-toggle" type="button">升格建卡${(promoteState.candidates?.totalCount || 0) > 0 ? `<span class="promote-badge">${promoteState.candidates.totalCount}</span>` : ''}</button>
           <span class="memory-audit-hint">临时覆盖本次副 API 思考等级，先看建议再勾选应用；三轴进度/性经历/XP 硬锁不改</span>
         </div>
         ${renderAuditPanelHtml()}
+        ${renderPromotePanelHtml()}
         <label class="form-label">当前场景</label>
         <textarea class="form-textarea" id="state-scene" rows="2" placeholder="日期时间、地点、在场人物">${escapeHtml(state.scene)}</textarea>
         <div class="memory-section-title" style="margin-top:16px;">人物当前状态（${state.characters.length}）</div>
@@ -226,6 +430,159 @@ export function renderMemoryArchivePanel(options) {
       onChange();
       onStatus(`已应用 ${appliedCount} 项自检修改到编辑草稿，确认无误后请点底部「保存」生效`, 'success', { key: 'memory-audit' });
       rerender();
+    });
+
+    // 高频新 NPC / 新地点升格建卡事件绑定
+    const runPromoteDraft = async (kind, name, aliases = [], labelKey = '') => {
+      const targetName = String(name || '').trim();
+      if (!targetName || promoteState.generating) return;
+      promoteState.generating = true;
+      promoteState.generatingLabel = labelKey || `${kind}:${targetName}`;
+      rerender();
+      const kindLabel = kind === 'location' ? '地点' : 'NPC';
+      onStatus(`正在汇总「${targetName}」的历史记录并草拟${kindLabel}设定…`, 'info', { key: 'entity-promote' });
+      try {
+        const draft = await generatePromoteDraft({
+          kind,
+          name: targetName,
+          aliases,
+          archive,
+          messages: chat?.messages || [],
+          state,
+          appearanceAnchors: chat?.appearanceAnchors || null,
+          worldSim: chat?.memory?.worldSim || null,
+          character,
+          reasoningEffort: promoteState.effort,
+          usageContext: { characterId: character?.id, characterName: character?.name }
+        });
+        promoteState.draft = draft;
+        promoteState.target = 'worldBook';
+        promoteState.addToOffscreenRoles = false;
+        onStatus(`「${draft.title}」草稿已生成，请核对内容并选择收录去向`, 'success', { key: 'entity-promote' });
+      } catch (err) {
+        onStatus('草拟设定失败：' + (err?.message || String(err)), 'error', { key: 'entity-promote' });
+      } finally {
+        promoteState.generating = false;
+        promoteState.generatingLabel = '';
+        rerender();
+      }
+    };
+
+    contentEl.querySelector('#state-promote-toggle')?.addEventListener('click', () => {
+      promoteState.open = !promoteState.open;
+      rerender();
+      if (promoteState.open) {
+        onRefreshPromote(true).catch(() => {});
+      }
+    });
+    contentEl.querySelector('#promote-dismiss')?.addEventListener('click', () => {
+      promoteState.open = false;
+      rerender();
+    });
+    contentEl.querySelector('#promote-threshold')?.addEventListener('change', (e) => {
+      promoteState.threshold = Number(e.target.value) || 3;
+      onRefreshPromote(true).catch(() => {});
+    });
+    contentEl.querySelector('#promote-effort')?.addEventListener('change', (e) => {
+      promoteState.effort = e.target.value || 'low';
+    });
+    contentEl.querySelectorAll('.btn-promote-draft').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const aliases = (btn.dataset.aliases || '').split('|').map((s) => s.trim()).filter(Boolean);
+        runPromoteDraft(btn.dataset.kind, btn.dataset.name, aliases);
+      });
+    });
+    contentEl.querySelectorAll('.btn-promote-ignore').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        onIgnorePromote(btn.dataset.kind, btn.dataset.name, false).catch((err) => {
+          onStatus('忽略失败：' + (err?.message || String(err)), 'error', { key: 'entity-promote' });
+        });
+      });
+    });
+    contentEl.querySelectorAll('.btn-promote-restore').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        onIgnorePromote(btn.dataset.kind, btn.dataset.name, true).catch((err) => {
+          onStatus('恢复失败：' + (err?.message || String(err)), 'error', { key: 'entity-promote' });
+        });
+      });
+    });
+    contentEl.querySelector('#promote-custom-kind')?.addEventListener('change', (e) => {
+      promoteState.customKind = e.target.value === 'location' ? 'location' : 'character';
+    });
+    contentEl.querySelector('#promote-custom-name')?.addEventListener('input', (e) => {
+      promoteState.customName = e.target.value;
+    });
+    contentEl.querySelector('#promote-custom-run')?.addEventListener('click', () => {
+      const name = String(promoteState.customName || '').trim();
+      if (!name) {
+        onStatus('请先输入要草拟的角色名或地点名', 'warning', { key: 'entity-promote', duration: 2500 });
+        return;
+      }
+      runPromoteDraft(promoteState.customKind, name, [], `custom:${name}`);
+    });
+    contentEl.querySelector('#promote-draft-regen')?.addEventListener('click', () => {
+      if (!promoteState.draft) return;
+      const d = promoteState.draft;
+      runPromoteDraft(d.kind, d.name || d.title, d.keys || []);
+    });
+    contentEl.querySelector('#promote-draft-cancel')?.addEventListener('click', () => {
+      promoteState.draft = null;
+      promoteState.addToOffscreenRoles = false;
+      rerender();
+    });
+    contentEl.querySelector('#promote-draft-title')?.addEventListener('input', (e) => {
+      if (promoteState.draft) promoteState.draft.title = e.target.value;
+    });
+    contentEl.querySelector('#promote-draft-keys')?.addEventListener('input', (e) => {
+      if (!promoteState.draft) return;
+      promoteState.draft.keys = e.target.value.split(/[,，;；、\n]/).map((s) => s.trim()).filter(Boolean);
+    });
+    contentEl.querySelector('#promote-draft-content')?.addEventListener('input', (e) => {
+      if (!promoteState.draft) return;
+      promoteState.draft.content = e.target.value;
+      const tokens = countTokens(e.target.value || '');
+      const tokEl = contentEl.querySelector('#promote-draft-tokens');
+      if (tokEl) tokEl.textContent = `约 ${tokens} tokens`;
+      const modTokEl = contentEl.querySelector('#promote-module-tokens');
+      if (modTokEl) modTokEl.textContent = String(tokens);
+    });
+    contentEl.querySelectorAll('input[name="promote-target"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        if (!radio.checked) return;
+        promoteState.target = radio.value;
+        contentEl.querySelectorAll('.promote-target-opt').forEach((lbl) => {
+          const r = lbl.querySelector('input[name="promote-target"]');
+          lbl.classList.toggle('is-active', Boolean(r && r.checked));
+        });
+        const wrap = contentEl.querySelector('#promote-offscreen-wrap');
+        if (wrap) wrap.classList.toggle('hidden', promoteState.target !== 'characterModule');
+      });
+    });
+    contentEl.querySelector('#promote-add-offscreen')?.addEventListener('change', (e) => {
+      promoteState.addToOffscreenRoles = Boolean(e.target.checked);
+    });
+    contentEl.querySelector('#promote-draft-commit')?.addEventListener('click', async () => {
+      if (!promoteState.draft || promoteState.saving) return;
+      const title = String(promoteState.draft.title || '').trim();
+      const content = String(promoteState.draft.content || '').trim();
+      if (!title || !content) {
+        onStatus('条目名称和正文均不能为空', 'warning', { key: 'entity-promote', duration: 2500 });
+        return;
+      }
+      promoteState.saving = true;
+      rerender();
+      try {
+        await onCommitPromotedDraft({
+          target: promoteState.target || 'worldBook',
+          draft: { ...promoteState.draft, title, content },
+          addToOffscreenRoles: Boolean(promoteState.addToOffscreenRoles && promoteState.target === 'characterModule')
+        });
+      } catch (err) {
+        onStatus('收录失败：' + (err?.message || String(err)), 'error', { key: 'entity-promote' });
+      } finally {
+        promoteState.saving = false;
+        rerender();
+      }
     });
     contentEl.querySelectorAll('.state-char-name').forEach((el) => el.addEventListener('change', () => { state.characters[el.dataset.i].name = el.value.trim(); onChange(); }));
     contentEl.querySelectorAll('.state-char-field').forEach((el) => el.addEventListener('change', () => { state.characters[el.dataset.i][el.dataset.key] = el.value.trim(); onChange(); }));

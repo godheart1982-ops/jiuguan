@@ -10,20 +10,25 @@ import { setRequestSessionId } from '../../services/api-headers.js';
 import { resolveMemoryApi } from '../../services/api-memory.js';
 import {
   selectMemoryRecalls, catchUpMemoryArchive, getMemoryRawWindowSize,
-  shouldRunMemoryRecall, RECENT_RAW_TURNS, turnIdOf
+  shouldRunMemoryRecall, RECENT_RAW_TURNS, turnIdOf, sceneTimeFromText
 } from '../../services/memory-engine.js';
+import { maybeRunAutoWorldSim } from '../../services/world-sim.js';
+import { DEFAULT_AUTO_ADVANCE_PROMPT } from '../../services/narrative-rules.js';
+import { runReplyQa, saveReplyQaReport, qaRevisionOf } from '../../services/reply-qa.js';
+import { generateSideStory } from '../../services/side-story.js';
+import { generateDirectorBrief } from '../../services/director-brief.js';
 import { buildActionOptionContext } from '../../services/action-options.js';
 import { prepareContinueBase, buildContinueMessages, mergeContinuationText } from '../../services/continue-helper.js';
 import { updateGenerationForeground } from '../../services/foreground.js';
 import { ensurePollinationsAnchors } from '../../services/image-gen.js';
-import { saveLastContextSnapshot, updateLastContextSnapshotUsage } from '../../services/context-inspector.js';
+import { saveLastContextSnapshot, updateLastContextSnapshotUsage, beginLastTurnSubApiStats } from '../../services/context-inspector.js';
 import { countTokens } from '../../utils/tokenizer.js';
 import { escapeHtml, scrollToBottom, isNearBottom, extractThinkingForDisplay } from './chat-utils.js';
 import { normalizePollinationsUrls, extractImageSeeds } from './chat-image.js';
 import { renderMarkdown, renderAssistantDisplay } from './chat-markdown.js';
 import { appendMessage } from './chat-message-ui.js';
 import {
-  activeSwipeIndex, syncActiveSwipe, rollbackNewSwipe, markActiveSwipeAborted, clearActiveSwipeAborted
+  activeSwipeIndex, syncActiveSwipe, rollbackNewSwipe, markActiveSwipeAborted, clearActiveSwipeAborted, readSwipeContent
 } from './chat-swipes.js';
 import {
   getAllRounds, getLeadingGreeting, getLastOutputHeading
@@ -48,7 +53,7 @@ export function createSendController(deps) {
   const {
     getChat, character, characterId, avatarUrl, messagesContainer,
     els, showMemoryStatus, showMemoryRetryBar, renderMessages,
-    handleRefresh, handleSwipe, illustration
+    handleRefresh, handleSwipe, illustration, onSideStoryUpdate
   } = deps;
   const { sendBtn, stopBtn } = els;
   const { processSeedreamMarkers, showSeedreamLoading } = illustration;
@@ -63,11 +68,144 @@ export function createSendController(deps) {
   // 连发多条也只是队列里多排几个任务；App 中途被杀，下次回复时 catch-up 接着补。
   let memoryTaskQueue = Promise.resolve();
   let illustrationTaskQueue = Promise.resolve();
+  let qaTaskQueue = Promise.resolve();
+  let sideStoryTaskQueue = Promise.resolve();
   function enqueueMemoryTask(job) {
     memoryTaskQueue = memoryTaskQueue.then(job).catch((e) => console.warn('后台记忆总结失败:', e));
   }
   function enqueueIllustrationTask(job) {
     illustrationTaskQueue = illustrationTaskQueue.then(job).catch((e) => console.warn('后台插图任务失败:', e));
+  }
+  function enqueueQaTask(job) {
+    qaTaskQueue = qaTaskQueue.then(job).catch((e) => console.warn('后台回复质检失败:', e));
+  }
+  function enqueueSideStoryTask(job) {
+    sideStoryTaskQueue = sideStoryTaskQueue.then(job).catch((e) => console.warn('后台周边动态生成失败:', e));
+  }
+
+  function scheduleAutoSideStory(chat, assistantMsg, userMsgContent) {
+    if (!chat || !assistantMsg || !assistantMsg.timestamp) return;
+    const ssChatId = chat.id;
+    const ssContent = String(assistantMsg.content || '');
+    if (isQaSkipContent(ssContent)) return;
+    const ssRound = Number.isFinite(assistantMsg.round)
+      ? assistantMsg.round
+      : (Number.isFinite(chat.roundCounter) ? chat.roundCounter : null);
+    const ssSceneTime = sceneTimeFromText(ssContent);
+
+    enqueueSideStoryTask(async () => {
+      const cfg = await getConfig().catch(() => ({}));
+      if (cfg.behavior?.sideStoryEnabled === false || cfg.behavior?.sideStoryAuto === false) return;
+      const fresh = getChat();
+      if (!fresh || fresh.id !== ssChatId) return;
+      await generateSideStory({
+        chat: fresh,
+        character,
+        recentReply: ssContent,
+        userMessage: userMsgContent || '',
+        channel: cfg.behavior?.sideStoryChannel || 'auto',
+        actor: '',
+        round: ssRound,
+        sceneTime: ssSceneTime,
+        auto: true,
+        unread: true,
+        reasoningEffort: cfg.behavior?.sideStoryEffort || 'none',
+        usageContext: {
+          characterId: character.id,
+          characterName: character.name,
+          kind: 'memory',
+          chatId: ssChatId,
+          turnRound: ssRound
+        }
+      });
+      if (typeof onSideStoryUpdate === 'function') onSideStoryUpdate();
+    });
+  }
+
+  function isQaSkipContent(text) {
+    const t = String(text || '').trim();
+    return !t || t === 'AI 正在输入…' || t === '（已停止生成）' || /^（生成失败：/.test(t);
+  }
+
+  function scheduleSilentReplyQa(chat, assistantMsg, lockedSwipe, userMsgContent, prevAssistantContent, { manual = false } = {}) {
+    if (!chat || !assistantMsg || !assistantMsg.timestamp) return;
+    const qaChatId = chat.id;
+    const qaMsgTs = assistantMsg.timestamp;
+    const targetContent = readSwipeContent(assistantMsg, lockedSwipe);
+    if (isQaSkipContent(targetContent)) {
+      if (manual) showMemoryStatus('当前回复内容无法质检', 'info');
+      return;
+    }
+    if (manual) {
+      showMemoryStatus('正在质检此条回复…', 'info');
+    }
+    enqueueQaTask(async () => {
+      const cfg = await getConfig().catch(() => ({}));
+      if (!manual && cfg.behavior?.replyQaEnabled === false) return;
+      const fresh = getChat();
+      if (!fresh || fresh.id !== qaChatId) return;
+      const liveMsg = fresh.messages.find((m) => m && m.role === 'assistant' && m.timestamp === qaMsgTs);
+      if (!liveMsg) return;
+      const liveContent = readSwipeContent(liveMsg, lockedSwipe);
+      if (isQaSkipContent(liveContent)) return;
+
+      const trimmedUser = String(userMsgContent || '').trim();
+      const customAuto = String(cfg.behavior?.autoAdvancePrompt || '').trim();
+      const isAutoAdvance = Boolean(
+        trimmedUser && (trimmedUser === DEFAULT_AUTO_ADVANCE_PROMPT.trim() || (customAuto && trimmedUser === customAuto))
+      );
+      const outputFormat = resolveCardPrompt(character, cfg, 'outputFormat');
+
+      try {
+        const report = await runReplyQa({
+          character,
+          state: fresh.memory && fresh.memory.state,
+          userMessage: userMsgContent || '',
+          assistantContent: liveContent,
+          previousAssistant: prevAssistantContent || '',
+          outputFormat,
+          isAutoAdvance,
+          reasoningEffort: cfg.behavior?.replyQaEffort || 'none',
+          usageContext: {
+            characterId: character.id,
+            characterName: character.name,
+            kind: 'memory',
+            chatId: qaChatId,
+            turnRound: Number.isFinite(liveMsg.round) ? liveMsg.round : null
+          }
+        });
+        const latest = getChat();
+        if (!latest || latest.id !== qaChatId) return;
+        const latestMsg = latest.messages.find((m) => m && m.role === 'assistant' && m.timestamp === qaMsgTs);
+        if (!latestMsg) return;
+        if (qaRevisionOf(readSwipeContent(latestMsg, lockedSwipe)) !== report.revision) return;
+
+        saveReplyQaReport(qaChatId, qaMsgTs, lockedSwipe, report);
+        if (manual) {
+          if (report.passed || !report.issues.length) {
+            showMemoryStatus('质检完成：未发现明显问题', 'success', { duration: 3000 });
+          } else {
+            showMemoryStatus(`质检检出 ${report.issues.length} 个问题，已在回复下方标出`, 'warning', { duration: 4000 });
+          }
+          if (!isGenerating && activeSwipeIndex(latestMsg) === lockedSwipe) {
+            const follow = isNearBottom(messagesContainer);
+            const prevScrollTop = messagesContainer.scrollTop;
+            renderMessages(follow);
+            if (!follow) messagesContainer.scrollTop = prevScrollTop;
+          }
+        } else if (!report.passed && report.issues.length > 0 && !isGenerating && activeSwipeIndex(latestMsg) === lockedSwipe) {
+          const follow = isNearBottom(messagesContainer);
+          const prevScrollTop = messagesContainer.scrollTop;
+          renderMessages(follow);
+          if (!follow) messagesContainer.scrollTop = prevScrollTop;
+        }
+      } catch (err) {
+        console.warn('回复后质检失败:', err);
+        if (manual) {
+          showMemoryStatus('质检失败：' + (err?.message || String(err)), 'warning');
+        }
+      }
+    });
   }
 
   async function showSendPreview(messages) {
@@ -152,51 +290,102 @@ export function createSendController(deps) {
     let contentEl = null;
 
     try {
+      setRequestSessionId(chat.id);
+      if (!isMeta) {
+        beginLastTurnSubApiStats(chat.id, userMsg.round);
+      }
       await updateGenerationForeground({ title: 'AI 正在回复', text: '请耐心等待…' });
 
       const history = chat.messages.slice(0, userIndex);
+      const pendingWorldHooks = (character.memoryEnabled !== false && !isMeta && Array.isArray(chat.memory?.worldSim?.pendingHooks))
+        ? chat.memory.worldSim.pendingHooks.slice(0, 2)
+        : [];
       let recalledTurns = [];
       let rawWindowTurnIds = [];
       let rawWindowOverride = RECENT_RAW_TURNS;
+      let directorBrief = '';
       const recallMeta = { ran: false, durationMs: 0, count: 0, detailCount: 0, failed: false };
-      if (character.memoryEnabled !== false && !isMeta && chat.memory) {
+      const directorMeta = { ran: false, durationMs: 0, count: 0, failed: false };
+      const preCfg = await getConfig().catch(() => ({}));
+      const directorOn = !isMeta && preCfg.behavior?.directorBriefEnabled === true;
+
+      const recallTask = (async () => {
+        if (!(character.memoryEnabled !== false && !isMeta && chat.memory)) return;
         const pastRounds = getAllRounds(history).filter((r) => !r.user.meta);
         // 本地检查总结进度：尚未整理的连续新轮次全部携带原文
         rawWindowOverride = getMemoryRawWindowSize(chat.memory, pastRounds);
         const excludedTurnIds = pastRounds.slice(-rawWindowOverride).map(turnIdOf);
         rawWindowTurnIds = excludedTurnIds;
-        if (shouldRunMemoryRecall(chat.memory, { userMessage: userMsg.content, excludeTurnIds: excludedTurnIds })) {
-          const recallStartAt = Date.now();
-          recallMeta.ran = true;
-          try {
-            showMemoryStatus('正在查找相关历史对话…', 'info');
-            const latest = pastRounds[pastRounds.length - 1] || null;
-            const result = await selectMemoryRecalls(chat.memory, {
-              userMessage: userMsg.content,
-              currentState: chat.memory.state,
-              recentUser: latest ? latest.user.content : '',
-              recentAssistant: latest ? latest.assistant.content : '',
-              actionContext: latest ? buildActionOptionContext(latest.assistant.content, userMsg.content) : '',
-              excludeTurnIds: excludedTurnIds
-            });
-            recalledTurns = result.recalls;
-            recallMeta.durationMs = Date.now() - recallStartAt;
-            recallMeta.count = recalledTurns.length;
-            recallMeta.detailCount = recalledTurns.filter((r) => r && r.detail === true).length;
-            await saveChat(chat).catch(() => {});
-            if (recalledTurns.length) {
-              showMemoryStatus('已召回历史轮次：' + recalledTurns.map((r) => `第${r.entry.round ?? '—'}轮`).join('、'), 'success');
-            } else {
-              showMemoryStatus('历史记忆核对完成（无需额外召回）', 'success', { duration: 2500 });
-            }
-          } catch (e) {
-            recallMeta.durationMs = Date.now() - recallStartAt;
-            recallMeta.failed = true;
-            console.warn('历史记忆召回失败，继续使用当前状态与最近原文:', e);
-            showMemoryStatus('本轮记忆召回失败，已按当前状态继续', 'warning');
+        if (!shouldRunMemoryRecall(chat.memory, { userMessage: userMsg.content, excludeTurnIds: excludedTurnIds })) return;
+        const recallStartAt = Date.now();
+        recallMeta.ran = true;
+        try {
+          showMemoryStatus('正在查找相关历史对话…', 'info');
+          const latest = pastRounds[pastRounds.length - 1] || null;
+          const result = await selectMemoryRecalls(chat.memory, {
+            userMessage: userMsg.content,
+            currentState: chat.memory.state,
+            recentUser: latest ? latest.user.content : '',
+            recentAssistant: latest ? latest.assistant.content : '',
+            actionContext: latest ? buildActionOptionContext(latest.assistant.content, userMsg.content) : '',
+            excludeTurnIds: excludedTurnIds
+          });
+          recalledTurns = result.recalls;
+          recallMeta.durationMs = Date.now() - recallStartAt;
+          recallMeta.count = recalledTurns.length;
+          recallMeta.detailCount = recalledTurns.filter((r) => r && r.detail === true).length;
+          await saveChat(chat).catch(() => {});
+          if (recalledTurns.length) {
+            showMemoryStatus('已召回历史轮次：' + recalledTurns.map((r) => `第${r.entry.round ?? '—'}轮`).join('、'), 'success');
+          } else {
+            showMemoryStatus('历史记忆核对完成（无需额外召回）', 'success', { duration: 2500 });
           }
+        } catch (e) {
+          recallMeta.durationMs = Date.now() - recallStartAt;
+          recallMeta.failed = true;
+          console.warn('历史记忆召回失败，继续使用当前状态与最近原文:', e);
+          showMemoryStatus('本轮记忆召回失败，已按当前状态继续', 'warning');
         }
-      }
+      })();
+
+      const directorTask = (async () => {
+        if (!directorOn) return;
+        const startAt = Date.now();
+        directorMeta.ran = true;
+        try {
+          const storyAssistants = history.filter((m) => m && m.role === 'assistant' && !m.meta);
+          const prevAssistant = storyAssistants.length ? storyAssistants[storyAssistants.length - 1] : null;
+          const earlierAssistant = storyAssistants.length >= 2 ? storyAssistants[storyAssistants.length - 2] : null;
+          const result = await generateDirectorBrief({
+            character,
+            state: chat.memory && chat.memory.state,
+            userMessage: userMsg.content,
+            previousAssistant: prevAssistant ? prevAssistant.content : '',
+            prevSceneTime: sceneTimeFromText(earlierAssistant && earlierAssistant.content),
+            lastSimSceneTime: (chat.memory && chat.memory.worldSim && chat.memory.worldSim.lastSceneTime) || '',
+            worldSimLogs: (chat.memory && chat.memory.worldSim && chat.memory.worldSim.log) || [],
+            pendingWorldHooks,
+            reasoningEffort: preCfg.behavior?.directorBriefEffort || 'none',
+            usageContext: {
+              characterId: character.id,
+              characterName: character.name,
+              kind: 'memory',
+              chatId: chat.id,
+              turnRound: userMsg.round
+            }
+          });
+          directorBrief = result.block || '';
+          directorMeta.durationMs = result.durationMs;
+          directorMeta.count = Array.isArray(result.bullets) ? result.bullets.length : 0;
+        } catch (e) {
+          directorMeta.durationMs = Date.now() - startAt;
+          directorMeta.failed = true;
+          console.warn('发送前执行导演简报生成失败，跳过继续发送:', e);
+        }
+      })();
+
+      await Promise.all([recallTask, directorTask]);
+
       let capturedSnapshot = null;
       const messages = await buildMessages(
         character,
@@ -206,11 +395,14 @@ export function createSendController(deps) {
         chat.seedArchive,
         {
           webSearchRef: options.webSearchRef || '',
+          qaRevisionHint: options.qaRevisionHint || '',
+          directorBrief,
           metaCommand: isMeta,
           authorNote: chat.authorNote || null,
           recalledTurns,
           rawWindowTurnIds,
           rawWindowOverride,
+          pendingWorldHooks,
           onBreakdown: (snap) => { capturedSnapshot = snap; }
         }
       );
@@ -271,6 +463,7 @@ export function createSendController(deps) {
         capturedSnapshot.round = userMsg.round;
         capturedSnapshot.createdAt = new Date().toISOString();
         capturedSnapshot.recall = recallMeta;
+        capturedSnapshot.directorBrief = directorMeta;
         capturedSnapshot.status = 'streaming';
         saveLastContextSnapshot(chat.id, capturedSnapshot);
       }
@@ -334,6 +527,10 @@ export function createSendController(deps) {
             if (contentEl) contentEl.classList.remove('streaming-cursor');
             if (!aborted) {
               assistantMsg.content = fullContent || assistantMsg.content;
+              if (pendingWorldHooks.length && Array.isArray(chat.memory?.worldSim?.pendingHooks)) {
+                const consumedIds = new Set(pendingWorldHooks.map((h) => h && h.id).filter(Boolean));
+                chat.memory.worldSim.pendingHooks = chat.memory.worldSim.pendingHooks.filter((h) => h && !consumedIds.has(h.id));
+              }
               await finalizeAssistantReply(chat, assistantMsg, {
                 messages,
                 isMeta,
@@ -366,7 +563,33 @@ export function createSendController(deps) {
                       });
                     });
                   }
+                  const latestCfg = await getConfig().catch(() => ({}));
+                  if (latestCfg.behavior?.worldSimEnabled !== false) {
+                    const storyAssistants = fresh.messages.filter((m) => m && m.role === 'assistant' && !m.meta);
+                    const latestAssistant = storyAssistants.length ? storyAssistants[storyAssistants.length - 1] : null;
+                    const prevStoryAssistant = storyAssistants.length >= 2 ? storyAssistants[storyAssistants.length - 2] : null;
+                    const nextSceneTime = sceneTimeFromText(latestAssistant && latestAssistant.content);
+                    const prevSceneTimeFallback = sceneTimeFromText(prevStoryAssistant && prevStoryAssistant.content);
+                    const simRound = Number.isFinite(latestAssistant?.round)
+                      ? latestAssistant.round
+                      : (Number.isFinite(fresh.roundCounter) ? fresh.roundCounter : null);
+                    await maybeRunAutoWorldSim(fresh, character, nextSceneTime, {
+                      reasoningEffort: latestCfg.behavior?.worldSimEffort || 'none',
+                      prevSceneTimeFallback,
+                      round: simRound,
+                      usageContext: { chatId: memoryChatId, turnRound: simRound },
+                      onStatus: showMemoryStatus
+                    }).catch((err) => {
+                      console.warn('后台活世界模拟失败:', err);
+                    });
+                  }
                 });
+              }
+
+              if (!isMeta) {
+                const prevAssistant = [...history].reverse().find((m) => m && m.role === 'assistant' && !m.meta);
+                scheduleSilentReplyQa(chat, assistantMsg, lockedSwipe, userMsg.content, prevAssistant ? prevAssistant.content : '');
+                scheduleAutoSideStory(chat, assistantMsg, userMsg.content);
               }
 
               await updateGenerationForeground({ title: 'AI 回复完成', text: '可以去查看了' });
@@ -437,7 +660,18 @@ export function createSendController(deps) {
           ...completionMessages,
           { role: 'assistant', content: assistantMsg.content },
           { role: 'user', content: `你上一条回复漏掉了“${lastHeading}”模块。请不要重复正文，直接补输出该模块的完整内容。` }
-        ], { api: resolveMemoryApi(config.api), usageContext: { characterId: character.id, characterName: character.name, kind: 'chat' } });
+        ], {
+          api: resolveMemoryApi(config.api),
+          usageContext: {
+            characterId: character.id,
+            characterName: character.name,
+            kind: 'chat',
+            subTask: 'autoComplete',
+            subLabel: '末模块补全',
+            chatId: chat.id,
+            turnRound: assistantMsg.round
+          }
+        });
         if (continuation) {
           let extra = continuation.trim();
           const marker = '>### ' + lastHeading;
@@ -654,6 +888,12 @@ export function createSendController(deps) {
                 contentEl,
                 lockedSwipe
               });
+              if (!isMeta) {
+                const contUserContent = userIndex !== -1 && chat.messages[userIndex] ? chat.messages[userIndex].content : '';
+                const contHistory = userIndex !== -1 ? chat.messages.slice(0, userIndex) : [];
+                const contPrevAssistant = [...contHistory].reverse().find((m) => m && m.role === 'assistant' && !m.meta);
+                scheduleSilentReplyQa(chat, assistantMsg, lockedSwipe, contUserContent, contPrevAssistant ? contPrevAssistant.content : '');
+              }
               await updateGenerationForeground({ title: 'AI 续写完成', text: '可以去查看了' });
             } else {
               assistantMsg.content = receivedChunk
@@ -703,6 +943,23 @@ export function createSendController(deps) {
   return {
     generate: generateResponseForUserMessage,
     continue: continueAssistantMessage,
+    runQa(assistantIndex) {
+      const chat = getChat();
+      if (!chat || !Array.isArray(chat.messages)) return;
+      const msg = chat.messages[assistantIndex];
+      if (!msg || msg.role !== 'assistant' || msg.round === 0 || msg.meta === true) return;
+      let userIndex = -1;
+      for (let i = assistantIndex - 1; i >= 0; i--) {
+        if (chat.messages[i] && chat.messages[i].role === 'user') {
+          userIndex = i;
+          break;
+        }
+      }
+      const userContent = userIndex !== -1 ? (chat.messages[userIndex].content || '') : '';
+      const history = userIndex !== -1 ? chat.messages.slice(0, userIndex) : chat.messages.slice(0, assistantIndex);
+      const prevAssistant = [...history].reverse().find((m) => m && m.role === 'assistant' && !m.meta);
+      scheduleSilentReplyQa(chat, msg, activeSwipeIndex(msg), userContent, prevAssistant ? prevAssistant.content : '', { manual: true });
+    },
     stop() {
       if (abortController) {
         abortController.abort();

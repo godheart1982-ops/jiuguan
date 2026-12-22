@@ -4,6 +4,7 @@
 import { getConfig, saveChat } from './storage.js';
 import { sendChat } from './api.js';
 import { resolveMemoryApi } from './api-memory.js';
+import { selectWorldSimLogsForLongTerm } from './world-sim.js';
 
 export const LONG_TERM_GROUP_SIZE = 10;
 export const LONG_TERM_RESIDENT_LIMIT = 10;
@@ -171,6 +172,10 @@ export async function processLongTermMemory(entries, context = {}) {
   }));
   const previous = context.previousLongTerm && typeof context.previousLongTerm === 'object'
     ? context.previousLongTerm : null;
+  const worldSimLogs = Array.isArray(context.worldSimLogs) ? context.worldSimLogs : [];
+  const worldSimSection = worldSimLogs.length
+    ? `\n\n【同期场外世界动态（辅助参考）】\n规则：忽略日常琐事（吃饭、散步、常规加班等）；仅站本 10 轮全局视角吸收对长线人物关系或剧情有实质影响的场外节点（含当时未标大事但后续有影响的伏笔），且凡未在正片公开的场外变动必须明确标注知情边界（如"（场外，仅XX知情，主控未知）"），严禁写成主控亲历事件。\n${JSON.stringify(worldSimLogs)}`
+    : '';
   const prompt = `把以下连续10轮角色扮演索引压缩成一条可独立阅读的长期记忆。只做一级压缩，不合并更早的长期记忆。
 
 只输出 JSON：{"title":"含主要人物与阶段事件的短标题","content":"长期记忆正文"}
@@ -185,11 +190,11 @@ export async function processLongTermMemory(entries, context = {}) {
 ${previous ? `${previous.title || ''}\n${previous.content || ''}` : '无'}
 
 【本组连续10轮索引】
-${JSON.stringify(cards)}`;
+${JSON.stringify(cards)}${worldSimSection}`;
   const raw = await sendChat([
     { role: 'system', content: '你是连续剧情长期记忆整理助手。只输出合法 JSON，不输出解释。' },
     { role: 'user', content: prompt }
-  ], { api, usageContext: { kind: 'memory' } });
+  ], { api, usageContext: { kind: 'memory', subTask: 'longTerm', subLabel: '长期记忆压缩' } });
   const parsed = parseJson(raw);
   if (!parsed || typeof parsed !== 'object' || !String(parsed.content || '').trim()) {
     throw new Error('长期记忆压缩返回格式异常，请重试');
@@ -222,7 +227,10 @@ export async function catchUpLongTermMemories(chat, hooks = {}) {
     if (isLongTermSummaryCurrent(existing, chat.memory)) continue;
     hooks.onStatus?.(`正在压缩第 ${group[0].round ?? '—'}～${group.at(-1).round ?? '—'} 轮长期记忆…`, 'info');
     const previous = previousLongTermSummary(chat.memory, groups, groupIndex);
-    const summary = await processLongTermMemory(group, { previousLongTerm: previous });
+    const summary = await processLongTermMemory(group, {
+      previousLongTerm: previous,
+      worldSimLogs: selectWorldSimLogsForLongTerm(chat.memory, group)
+    });
     if (existing && existing.createdAt) summary.createdAt = existing.createdAt;
     if (existingIndex >= 0) chat.memory.longTermSummaries[existingIndex] = summary;
     else chat.memory.longTermSummaries.push(summary);
@@ -249,7 +257,10 @@ export async function rebuildLongTermMemory(chat, summaryId, hooks = {}) {
   const { groups } = partitionLongTermArchive(chat.memory);
   const groupIndex = groups.findIndex((group) => longTermGroupId(group) === summaryId);
   const previous = groupIndex > 0 ? previousLongTermSummary(chat.memory, groups, groupIndex) : null;
-  const summary = await processLongTermMemory(entries, { previousLongTerm: previous });
+  const summary = await processLongTermMemory(entries, {
+    previousLongTerm: previous,
+    worldSimLogs: selectWorldSimLogsForLongTerm(chat.memory, entries)
+  });
   summary.createdAt = existing.createdAt || summary.createdAt;
   chat.memory.longTermSummaries[index] = summary;
   await saveChat(chat).catch(() => {});

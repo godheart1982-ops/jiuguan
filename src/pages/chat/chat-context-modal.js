@@ -3,7 +3,7 @@
 
 import { buildMessages } from '../../services/api-messages.js';
 import { getMemoryRawWindowSize, RECENT_RAW_TURNS, turnIdOf } from '../../services/memory-engine.js';
-import { getLastContextSnapshot, formatDurationMs } from '../../services/context-inspector.js';
+import { getLastContextSnapshot, getLastTurnSubApiSummary, formatDurationMs } from '../../services/context-inspector.js';
 import { copyTextToClipboard } from '../settings/settings-shared.js';
 import { icon } from '../../utils/icons.js';
 import { escapeHtml } from './chat-utils.js';
@@ -40,6 +40,9 @@ async function buildPreviewSnapshot(chat, character, draftText, webSearchRef) {
       recalledTurns: [],
       rawWindowTurnIds,
       rawWindowOverride,
+      pendingWorldHooks: (character.memoryEnabled !== false && !isMeta && Array.isArray(chat?.memory?.worldSim?.pendingHooks))
+        ? chat.memory.worldSim.pendingHooks.slice(0, 2)
+        : [],
       onBreakdown: (snap) => { snapshot = snap; }
     }
   );
@@ -86,9 +89,12 @@ export async function openContextInspectorModal({ chat, character, draftText = '
       </div>
       <div class="modal-body ctx-inspector-body">
         <div class="ctx-inspector-tabs">
-          <button type="button" class="btn btn-small ${mode === 'last' ? 'btn-primary' : 'btn-ghost'}" id="ctx-tab-last" ${lastSnap ? '' : 'disabled'}>最近一轮实发</button>
-          <button type="button" class="btn btn-small ${mode === 'preview' ? 'btn-primary' : 'btn-ghost'}" id="ctx-tab-preview">当前将发预演</button>
-          <button type="button" class="btn btn-ghost btn-small ${mode === 'preview' ? '' : 'hidden'}" id="ctx-btn-refresh-preview">${icon('refresh', { size: 14 })}<span>重新预演</span></button>
+          <div class="ctx-inspector-tab-group">
+            <button type="button" class="btn btn-small ${mode === 'last' ? 'btn-primary' : 'btn-ghost'}" id="ctx-tab-last" ${lastSnap ? '' : 'disabled'}>最近实发</button>
+            <button type="button" class="btn btn-small ${mode === 'preview' ? 'btn-primary' : 'btn-ghost'}" id="ctx-tab-preview">将发预演</button>
+            <button type="button" class="btn btn-small ${mode === 'subapi' ? 'btn-primary' : 'btn-ghost'}" id="ctx-tab-subapi">副 API</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-small hidden" id="ctx-btn-refresh">${icon('refresh', { size: 14 })}<span>重新预演</span></button>
         </div>
         <div id="ctx-inspector-content"></div>
       </div>
@@ -103,7 +109,9 @@ export async function openContextInspectorModal({ chat, character, draftText = '
   const contentEl = overlay.querySelector('#ctx-inspector-content');
   const tabLastBtn = overlay.querySelector('#ctx-tab-last');
   const tabPreviewBtn = overlay.querySelector('#ctx-tab-preview');
-  const refreshBtn = overlay.querySelector('#ctx-btn-refresh-preview');
+  const tabSubApiBtn = overlay.querySelector('#ctx-tab-subapi');
+  const refreshBtn = overlay.querySelector('#ctx-btn-refresh');
+  const refreshLabelEl = refreshBtn.querySelector('span');
 
   function closeModal() {
     overlay.remove();
@@ -115,10 +123,106 @@ export async function openContextInspectorModal({ chat, character, draftText = '
     if (e.target === overlay) closeModal();
   });
 
+  function renderSubApiTab(lastSnapNow, subSummary) {
+    if (!subSummary || subSummary.count === 0) {
+      contentEl.innerHTML = `
+        <div class="ctx-inspector-empty">
+          上一轮暂无副 API 实耗记录（未触发副 API 或后台任务仍在收尾中）。<br>
+          可稍候点上方「刷新统计」更新。
+        </div>`;
+      return;
+    }
+
+    const roundLabel = Number.isFinite(subSummary.round)
+      ? `第 ${subSummary.round} 轮`
+      : (Number.isFinite(lastSnapNow?.round) ? `第 ${lastSnapNow.round} 轮` : '');
+    const successCount = Math.max(0, subSummary.count - subSummary.failedCount);
+    const statsCards = [
+      `<div class="ctx-stat-card"><div class="ctx-stat-label">调用次数</div><div class="ctx-stat-val">${formatNum(subSummary.count)} 次</div><div class="ctx-stat-sub">成功 ${formatNum(successCount)}${subSummary.failedCount > 0 ? ` · 失败 ${formatNum(subSummary.failedCount)}` : ''}</div></div>`,
+      `<div class="ctx-stat-card"><div class="ctx-stat-label">总输入</div><div class="ctx-stat-val">${subSummary.hasUsage ? formatNum(subSummary.totalInput) : '—'}</div><div class="ctx-stat-sub">${subSummary.hasUsage ? `未命中 ${formatNum(subSummary.uncachedInput)}${subSummary.cacheWrite > 0 ? ` · 写缓存 ${formatNum(subSummary.cacheWrite)}` : ''}` : '服务商未返回 usage'}</div></div>`,
+      `<div class="ctx-stat-card"><div class="ctx-stat-label">缓存命中</div><div class="ctx-stat-val">${subSummary.cacheHitRate !== null ? `${subSummary.cacheHitRate}%` : '—'}</div><div class="ctx-stat-sub">读缓存 ${subSummary.hasUsage ? formatNum(subSummary.cacheRead) : '—'}</div></div>`,
+      `<div class="ctx-stat-card"><div class="ctx-stat-label">总输出 / 耗时</div><div class="ctx-stat-val">${subSummary.hasUsage ? formatNum(subSummary.output) : '—'}${subSummary.reasoning > 0 ? ` <span class="ctx-stat-mini">(思考 ${formatNum(subSummary.reasoning)})</span>` : ''}</div><div class="ctx-stat-sub">累计 ${formatDurationMs(subSummary.totalDurationMs)}</div></div>`
+    ];
+
+    const cardItems = subSummary.calls.map((c, idx) => {
+      let bodyHtml = '';
+      if (c.failed) {
+        bodyHtml = `<div class="ctx-subapi-fail-text">调用失败${c.error ? `：${escapeHtml(c.error)}` : ''}</div>`;
+      } else if (c.usage) {
+        const hitText = c.usage.cacheHitRate !== null
+          ? ` (${c.usage.cacheHitRate}%)`
+          : (c.usage.totalInput > 0 && c.usage.cacheRead > 0
+              ? ` (${Math.round((c.usage.cacheRead / c.usage.totalInput) * 100)}%)`
+              : '');
+        bodyHtml = `
+          <div class="ctx-subapi-metrics">
+            <div class="ctx-subapi-metric">
+              <span class="ctx-subapi-metric-label">输入</span>
+              <span class="ctx-subapi-metric-val">${formatNum(c.usage.totalInput)}</span>
+            </div>
+            <div class="ctx-subapi-metric">
+              <span class="ctx-subapi-metric-label">读缓存</span>
+              <span class="ctx-subapi-metric-val">${formatNum(c.usage.cacheRead)}${hitText ? `<small>${hitText}</small>` : ''}</span>
+            </div>
+            <div class="ctx-subapi-metric">
+              <span class="ctx-subapi-metric-label">输出</span>
+              <span class="ctx-subapi-metric-val">${formatNum(c.usage.output)}</span>
+            </div>
+            <div class="ctx-subapi-metric">
+              <span class="ctx-subapi-metric-label">思考</span>
+              <span class="ctx-subapi-metric-val">${formatNum(c.usage.reasoning || 0)}</span>
+            </div>
+          </div>`;
+      } else {
+        bodyHtml = '<div class="ctx-subapi-empty-usage">服务商未返回 usage</div>';
+      }
+
+      return `
+        <div class="ctx-subapi-card${c.failed ? ' is-failed' : ''}">
+          <div class="ctx-subapi-card-head">
+            <div class="ctx-subapi-main">
+              <span class="ctx-subapi-index">#${idx + 1}</span>
+              <span class="ctx-subapi-card-title">${escapeHtml(c.label)}</span>
+              ${c.model ? `<span class="ctx-section-tag">${escapeHtml(c.model)}</span>` : ''}
+            </div>
+            <span class="ctx-subapi-dur">${formatDurationMs(c.durationMs)}</span>
+          </div>
+          ${bodyHtml}
+        </div>`;
+    }).join('');
+
+    contentEl.innerHTML = `
+      <div class="ctx-stats-grid">${statsCards.join('')}</div>
+      <div class="ctx-inspector-meta-line">${roundLabel ? `<strong>${escapeHtml(roundLabel)}</strong> · ` : ''}仅统计上一轮实发（含后台异步任务，可点「刷新统计」更新）</div>
+      <div class="ctx-subapi-cards">${cardItems}</div>
+    `;
+  }
+
   function render() {
+    const lastSnapNow = getLastContextSnapshot(chat?.id);
+    const subSummary = getLastTurnSubApiSummary(chat?.id, lastSnapNow?.round);
+    const subCount = subSummary?.count || 0;
+
+    tabLastBtn.disabled = !lastSnapNow;
     tabLastBtn.className = `btn btn-small ${mode === 'last' ? 'btn-primary' : 'btn-ghost'}`;
     tabPreviewBtn.className = `btn btn-small ${mode === 'preview' ? 'btn-primary' : 'btn-ghost'}`;
-    refreshBtn.classList.toggle('hidden', mode !== 'preview');
+    tabSubApiBtn.className = `btn btn-small ${mode === 'subapi' ? 'btn-primary' : 'btn-ghost'}`;
+    tabSubApiBtn.textContent = subCount > 0 ? `副 API（${subCount}）` : '副 API';
+
+    if (mode === 'preview') {
+      refreshBtn.classList.remove('hidden');
+      if (refreshLabelEl) refreshLabelEl.textContent = '重新预演';
+    } else if (mode === 'subapi') {
+      refreshBtn.classList.remove('hidden');
+      if (refreshLabelEl) refreshLabelEl.textContent = '刷新统计';
+    } else {
+      refreshBtn.classList.add('hidden');
+    }
+
+    if (mode === 'subapi') {
+      renderSubApiTab(lastSnapNow, subSummary);
+      return;
+    }
 
     if (mode === 'preview' && loadingPreview) {
       contentEl.innerHTML = '<div class="ctx-inspector-empty">正在本地预演上下文拼装…</div>';
@@ -129,7 +233,7 @@ export async function openContextInspectorModal({ chat, character, draftText = '
       return;
     }
 
-    const snap = mode === 'last' ? getLastContextSnapshot(chat?.id) : previewSnap;
+    const snap = mode === 'last' ? lastSnapNow : previewSnap;
     if (!snap) {
       contentEl.innerHTML = '<div class="ctx-inspector-empty">暂无快照数据。发送一轮消息后可查看实发构成，或切换到「当前将发预演」。</div>';
       return;
@@ -163,8 +267,11 @@ export async function openContextInspectorModal({ chat, character, draftText = '
       }
     }
 
+    const directorPart = (isLast && snap.directorBrief?.ran)
+      ? ` · 导演简报：<strong>${escapeHtml(snap.directorBrief.failed ? `失败（${formatDurationMs(snap.directorBrief.durationMs)}）` : `${snap.directorBrief.count} 条 · ${formatDurationMs(snap.directorBrief.durationMs)}`)}</strong>`
+      : '';
     const recallBar = isLast
-      ? `<div class="ctx-inspector-meta-line">副 API 召回：<strong>${escapeHtml(recallSummaryText(snap.recall))}</strong>${metaBadges.length ? ` · ${escapeHtml(metaBadges.join(' · '))}` : ''}</div>`
+      ? `<div class="ctx-inspector-meta-line">副 API 召回：<strong>${escapeHtml(recallSummaryText(snap.recall))}</strong>${directorPart}${metaBadges.length ? ` · ${escapeHtml(metaBadges.join(' · '))}` : ''}</div>`
       : `<div class="ctx-inspector-meta-line">预演不含副 API 召回与服务端 usage${metaBadges.length ? ` · ${escapeHtml(metaBadges.join(' · '))}` : ''}</div>`;
 
     const zones = snap.zones || { static: { tokens: 0, pct: 0 }, longTerm: { tokens: 0, pct: 0 }, dynamic: { tokens: 0, pct: 0 } };
@@ -286,8 +393,13 @@ export async function openContextInspectorModal({ chat, character, draftText = '
     if (!previewSnap) loadPreview();
     else render();
   });
+  tabSubApiBtn.addEventListener('click', () => {
+    mode = 'subapi';
+    render();
+  });
   refreshBtn.addEventListener('click', () => {
-    loadPreview();
+    if (mode === 'subapi') render();
+    else loadPreview();
   });
 
   if (mode === 'preview') {

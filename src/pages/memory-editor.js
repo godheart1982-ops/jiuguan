@@ -12,6 +12,21 @@ import { createMemoryStatus } from './chat/chat-memory-ui.js';
 import { emptyMemoryState, formatCurrentMemoryState, formatRecentMemoryIndexes, syncMemoryProfiles, sceneTimeFromText } from '../services/memory-engine.js';
 import { formatLongTermMemories } from '../services/memory-long-term.js';
 import { mergeMemoryEditorSnapshots } from '../services/memory-editor-merge.js';
+import {
+  ensureWorldSimState, selectOffscreenCharacters, runWorldSimulation,
+  WORLD_SIM_EFFORT_OPTIONS, WORLD_SIM_MAX_NPCS
+} from '../services/world-sim.js';
+import {
+  ensurePromoteIgnored, scanPromoteCandidatesForChat, applyPromotedDraftToTarget,
+  PROMOTE_DEFAULT_THRESHOLD
+} from '../services/entity-promote.js';
+
+const WORLD_SIM_HOOK_LABELS = {
+  message: '消息/私信',
+  call: '来电',
+  moment: '动态/朋友圈',
+  visit: '上门/到访'
+};
 
 // 参考图上传前压缩：最长边 ≤1536px 转 jpeg（兼顾四视图多角度人脸清晰度与体积）
 function resizeImageDataUrl(dataUrl, maxDim = 1536) {
@@ -56,11 +71,15 @@ export async function openMemoryEditor(chat, character, onUpdate) {
   let longTermSummariesEdit = JSON.parse(JSON.stringify(chat.memory.longTermSummaries || []));
   let archivePage = 1;
   let recallLogEdit = JSON.parse(JSON.stringify(chat.memory.recallLog || []));
+  let worldSimEdit = JSON.parse(JSON.stringify(ensureWorldSimState(chat.memory)));
+  let promoteIgnoredEdit = JSON.parse(JSON.stringify(ensurePromoteIgnored(chat.memory)));
   const memoryEditorBase = JSON.parse(JSON.stringify({
     state: chat.memory.state || emptyMemoryState(),
     archive: chat.memory.archive || [],
     longTermSummaries: chat.memory.longTermSummaries || [],
-    recallLog: chat.memory.recallLog || []
+    recallLog: chat.memory.recallLog || [],
+    worldSim: worldSimEdit,
+    promoteIgnored: promoteIgnoredEdit
   }));
   // 免费生图记忆（本地副本，保存时写回 chat.seedArchive；{角色名: {seed, anchor}} 形态）
   let seedArchiveEdit = Object.fromEntries(
@@ -80,7 +99,32 @@ export async function openMemoryEditor(chat, character, onUpdate) {
   let supplementEdit = String((chat.memory && chat.memory.supplement) || '');
   // 手动账本自检临时状态（仅在编辑器打开期间保留，支持切页签不丢自检清单）
   const auditState = { effort: 'high', running: false, result: null, checked: [] };
-  // 主记忆页签：state 当前状态 / archive 对话索引 / recalls 召回记录；其余为既有辅助页签
+  // 高频新 NPC / 新地点升格建卡临时状态
+  const promoteState = {
+    open: false,
+    threshold: PROMOTE_DEFAULT_THRESHOLD,
+    effort: 'low',
+    candidates: { characters: [], locations: [], totalCount: 0 },
+    customKind: 'character',
+    customName: '',
+    generating: false,
+    generatingLabel: '',
+    draft: null,
+    target: 'worldBook',
+    addToOffscreenRoles: false,
+    saving: false
+  };
+  // 活世界模拟手动推演临时状态
+  const worldSimUi = { effort: 'none', running: false };
+  getConfig().then((cfg) => {
+    const savedEffort = cfg?.behavior?.worldSimEffort;
+    if (savedEffort && WORLD_SIM_EFFORT_OPTIONS.some((o) => o.value === savedEffort)) {
+      worldSimUi.effort = savedEffort;
+      const sel = overlay.querySelector('#worldsim-effort');
+      if (sel && !worldSimUi.running) sel.value = savedEffort;
+    }
+  }).catch(() => {});
+  // 主记忆页签：state 当前状态 / archive 对话索引 / recalls 召回记录；其余为既有辅助页签 + worldSim 场外
   let activeTab = 'state';
 
   const overlay = document.createElement('div');
@@ -112,6 +156,7 @@ export async function openMemoryEditor(chat, character, onUpdate) {
             <button class="btn btn-ghost btn-small memory-tab-btn" id="tab-facts" data-tab="recalls">召回记录</button>
           </div>
           <div class="memory-tabs-row">
+            <button class="btn btn-ghost btn-small memory-tab-btn" id="tab-worldsim" data-tab="worldSim">场外</button>
             <button class="btn btn-ghost btn-small memory-tab-btn" id="tab-seeds" data-tab="seeds">免费生图记忆</button>
             <button class="btn btn-ghost btn-small memory-tab-btn" id="tab-anchors" data-tab="anchors">外貌锚点</button>
             <button class="btn btn-ghost btn-small memory-tab-btn" id="tab-supplement" data-tab="supplement">补充设定</button>
@@ -193,19 +238,111 @@ export async function openMemoryEditor(chat, character, onUpdate) {
     else counterTimer = setTimeout(update, 300);
   }
 
+  function syncTabButtons() {
+    const defs = [
+      ['tab-short', 'state', `状态（${stateEdit.characters.length}）`],
+      ['tab-long', 'archive', `索引（${archiveEdit.length}）`],
+      ['tab-longterm', 'longTerm', `长期（${longTermSummariesEdit.length}）`],
+      ['tab-facts', 'recalls', `召回（${recallLogEdit.length}）`],
+      ['tab-worldsim', 'worldSim', `场外（${worldSimEdit.log.length}）`],
+      ['tab-seeds', 'seeds', `免费生图（${Object.keys(seedArchiveEdit).length}）`],
+      ['tab-anchors', 'anchors', `锚点（${Object.keys(appearanceAnchorsEdit).length}）`],
+      ['tab-supplement', 'supplement', `补充（${supplementEdit.trim().length}字）`]
+    ];
+    for (const [id, tab, label] of defs) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      btn.textContent = label;
+      btn.className = 'btn btn-small memory-tab-btn ' + (activeTab === tab ? 'btn-primary' : 'btn-ghost');
+    }
+  }
+
+  function syncPromoteToggleBadge() {
+    const btn = overlay.querySelector('#state-promote-toggle');
+    if (!btn) return;
+    const total = Number(promoteState.candidates?.totalCount) || 0;
+    btn.classList.toggle('is-open', Boolean(promoteState.open));
+    btn.innerHTML = total > 0
+      ? `升格建卡<span class="promote-badge">${total}</span>`
+      : '升格建卡';
+  }
+
+  async function refreshPromoteCandidates(shouldRerender = false) {
+    const result = await scanPromoteCandidatesForChat({
+      chat,
+      state: stateEdit,
+      archive: archiveEdit,
+      character,
+      ignored: promoteIgnoredEdit,
+      threshold: promoteState.threshold
+    });
+    promoteState.candidates = result;
+    if (shouldRerender && activeTab === 'state' && promoteState.open) {
+      renderContent();
+    } else {
+      syncPromoteToggleBadge();
+    }
+    return result;
+  }
+
+  async function handleIgnorePromote(kind, name, restore = false) {
+    const key = kind === 'location' ? 'locations' : 'characters';
+    const targetName = String(name || '').trim();
+    if (!targetName) return;
+    const list = Array.isArray(promoteIgnoredEdit[key]) ? promoteIgnoredEdit[key] : [];
+    const low = targetName.toLowerCase();
+    if (restore) {
+      promoteIgnoredEdit[key] = list.filter((item) => String(item).toLowerCase() !== low);
+    } else if (!list.some((item) => String(item).toLowerCase() === low)) {
+      promoteIgnoredEdit[key] = [...list, targetName];
+    }
+    chat.memory.promoteIgnored = JSON.parse(JSON.stringify(promoteIgnoredEdit));
+    ensurePromoteIgnored(chat.memory);
+    memoryEditorBase.promoteIgnored = JSON.parse(JSON.stringify(promoteIgnoredEdit));
+    await saveChat(chat);
+    await refreshPromoteCandidates(true);
+    showEditorStatus(
+      restore ? `已恢复「${targetName}」的候选提示` : `已忽略「${targetName}」，不再提示升格`,
+      'info',
+      { key: 'entity-promote', duration: 2500 }
+    );
+  }
+
+  async function handleCommitPromotedDraft({ target, draft, addToOffscreenRoles }) {
+    const applied = applyPromotedDraftToTarget({
+      target,
+      draft,
+      character,
+      supplementText: supplementEdit,
+      addToOffscreenRoles
+    });
+    if (applied.mutatedCharacter) {
+      await saveCharacter(character);
+    }
+    if (applied.mutatedSupplement) {
+      supplementEdit = applied.nextSupplement;
+      chat.memory.supplement = supplementEdit.trim();
+      await saveChat(chat);
+      const suppBtn = document.getElementById('tab-supplement');
+      if (suppBtn) suppBtn.textContent = `补充（${supplementEdit.trim().length}字）`;
+      updateCounter();
+    }
+    if (onUpdate) onUpdate();
+    promoteState.draft = null;
+    promoteState.addToOffscreenRoles = false;
+    await refreshPromoteCandidates(false);
+    const destLabel = target === 'characterModule'
+      ? `角色卡配角模块${applied.addedOffscreen ? '（已加入不在场重要 NPC 名单）' : ''}`
+      : (target === 'supplement'
+        ? '本对话补充设定'
+        : `本卡专属世界书${applied.updated ? '（已更新同名条目）' : '（防递归 · 0 常驻 token）'}`);
+    showEditorStatus(`已将「${applied.title}」收录到${destLabel}`, 'success', { key: 'entity-promote' });
+    renderContent();
+  }
+
   function renderContent() {
+    syncTabButtons();
     if (['state', 'archive', 'longTerm', 'recalls'].includes(activeTab)) {
-      const primaryTabs = [
-        ['tab-short', 'state', `状态（${stateEdit.characters.length}）`],
-        ['tab-long', 'archive', `索引（${archiveEdit.length}）`],
-        ['tab-longterm', 'longTerm', `长期（${longTermSummariesEdit.length}）`],
-        ['tab-facts', 'recalls', `召回（${recallLogEdit.length}）`]
-      ];
-      for (const [id, tab, label] of primaryTabs) {
-        const btn = document.getElementById(id);
-        btn.textContent = label;
-        btn.className = 'btn btn-small memory-tab-btn ' + (activeTab === tab ? 'btn-primary' : 'btn-ghost');
-      }
       renderMemoryArchivePanel({
         tab: activeTab,
         state: stateEdit,
@@ -213,6 +350,11 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         longTerm: longTermSummariesEdit,
         supplement: supplementEdit,
         auditState,
+        promoteState,
+        promoteIgnored: promoteIgnoredEdit,
+        onRefreshPromote: refreshPromoteCandidates,
+        onIgnorePromote: handleIgnorePromote,
+        onCommitPromotedDraft: handleCommitPromotedDraft,
         archivePage,
         onArchivePage: (page) => { archivePage = page; },
         recallLog: recallLogEdit,
@@ -232,29 +374,186 @@ export async function openMemoryEditor(chat, character, onUpdate) {
       updateCounter();
       return;
     }
-    // 更新顶部页签的标题与激活态（短文案 + 数量，避免撑破窄屏）
-    const shortTabBtn = document.getElementById('tab-short');
-    const longTabBtn = document.getElementById('tab-long');
-    const longTermTabBtn = document.getElementById('tab-longterm');
-    const factsTabBtn = document.getElementById('tab-facts');
-    const seedsTabBtn = document.getElementById('tab-seeds');
-    const anchorsTabBtn = document.getElementById('tab-anchors');
-    const supplementTabBtn = document.getElementById('tab-supplement');
-    if (shortTabBtn && longTabBtn && longTermTabBtn && factsTabBtn && seedsTabBtn && anchorsTabBtn && supplementTabBtn) {
-      shortTabBtn.textContent = `状态（${stateEdit.characters.length}）`;
-      longTabBtn.textContent = `索引（${archiveEdit.length}）`;
-      longTermTabBtn.textContent = `长期（${longTermSummariesEdit.length}）`;
-      factsTabBtn.textContent = `召回（${recallLogEdit.length}）`;
-      seedsTabBtn.textContent = `免费生图（${Object.keys(seedArchiveEdit).length}）`;
-      anchorsTabBtn.textContent = `锚点（${Object.keys(appearanceAnchorsEdit).length}）`;
-      supplementTabBtn.textContent = `补充（${supplementEdit.trim().length}字）`;
-      shortTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'state' ? 'btn-primary' : 'btn-ghost');
-      longTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'archive' ? 'btn-primary' : 'btn-ghost');
-      longTermTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'longTerm' ? 'btn-primary' : 'btn-ghost');
-      factsTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'recalls' ? 'btn-primary' : 'btn-ghost');
-      seedsTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'seeds' ? 'btn-primary' : 'btn-ghost');
-      anchorsTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'anchors' ? 'btn-primary' : 'btn-ghost');
-      supplementTabBtn.className = 'btn btn-small memory-tab-btn ' + (activeTab === 'supplement' ? 'btn-primary' : 'btn-ghost');
+
+    if (activeTab === 'worldSim') {
+      const targets = selectOffscreenCharacters(stateEdit, character, WORLD_SIM_MAX_NPCS);
+      const latestAssistant = Array.isArray(chat && chat.messages)
+        ? [...chat.messages].reverse().find((m) => m && m.role === 'assistant' && !m.meta)
+        : null;
+      const currentSceneTime = sceneTimeFromText(latestAssistant && latestAssistant.content) || worldSimEdit.lastSceneTime || '';
+      const effortOptions = WORLD_SIM_EFFORT_OPTIONS.map((opt) =>
+        `<option value="${escapeHtml(opt.value)}" ${worldSimUi.effort === opt.value ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+      ).join('');
+      const hookCards = worldSimEdit.pendingHooks.map((h, idx) => {
+        const kindLabel = WORLD_SIM_HOOK_LABELS[h.kind] || '外部接触';
+        return `
+        <div class="worldsim-hook-card">
+          <div class="worldsim-hook-head">
+            <span class="worldsim-badge">${escapeHtml(kindLabel)}</span>
+            <strong class="worldsim-actor">${escapeHtml(h.actor || '')}</strong>
+            ${h.sceneTime ? `<span class="worldsim-meta">${escapeHtml(h.sceneTime)}</span>` : ''}
+            <button type="button" class="btn btn-danger btn-small btn-remove-worldsim-hook" data-idx="${idx}">移除</button>
+          </div>
+          <div class="worldsim-text">${escapeHtml(h.text || '')}</div>
+        </div>`;
+      }).join('');
+      const logCards = [...worldSimEdit.log].reverse().map((entry) => {
+        const timeStr = entry.sceneTime || entry.prevSceneTime || '未记录时间';
+        const tag = entry.manual ? '手动推演' : (entry.elapsedLabel || '自动推演');
+        const updHtml = (Array.isArray(entry.updates) ? entry.updates : []).map((u) => {
+          const extras = [
+            u.mood ? `情绪：${u.mood}` : '',
+            u.goal ? `目标：${u.goal}` : '',
+            u.plans ? `计划：${u.plans}` : ''
+          ].filter(Boolean).join(' · ');
+          return `<div class="worldsim-detail-line"><strong>${escapeHtml(u.name)}</strong>：${escapeHtml(u.offscreen || '')}${extras ? ` <span class="worldsim-meta">（${escapeHtml(extras)}）</span>` : ''}</div>`;
+        }).join('');
+        const evHtml = (Array.isArray(entry.eventUpdates) ? entry.eventUpdates : []).map((ev) =>
+          `<div class="worldsim-detail-line"><span class="worldsim-badge worldsim-badge-event">事件</span> ${escapeHtml(ev.text)}${ev.stage ? ` → ${escapeHtml(ev.stage)}` : ''}</div>`
+        ).join('');
+        const intelHtml = (Array.isArray(entry.newIntel) ? entry.newIntel : []).map((it) =>
+          `<div class="worldsim-detail-line"><span class="worldsim-badge worldsim-badge-intel">私密</span> ${escapeHtml(it.text)} <span class="worldsim-meta">（仅知情：${escapeHtml((it.knownBy || []).join('、'))}）</span></div>`
+        ).join('');
+        const milestoneHtml = entry.milestone && entry.milestone.text
+          ? `<div class="worldsim-detail-line"><span class="worldsim-badge worldsim-badge-intel">大事记</span> ${escapeHtml(entry.milestone.text)} <span class="worldsim-meta">（仅知情：${escapeHtml((entry.milestone.knownBy || []).join('、'))}）</span></div>`
+          : '';
+        const hookHtml = entry.incomingHook
+          ? `<div class="worldsim-detail-line"><span class="worldsim-badge">钩子</span> ${escapeHtml(entry.incomingHook.actor)}（${escapeHtml(WORLD_SIM_HOOK_LABELS[entry.incomingHook.kind] || '外部接触')}）：${escapeHtml(entry.incomingHook.text)}</div>`
+          : '';
+        return `
+        <div class="worldsim-log-card">
+          <div class="worldsim-log-head">
+            <span class="worldsim-badge worldsim-badge-tag">${escapeHtml(tag)}</span>
+            <span class="worldsim-meta">${escapeHtml(timeStr)}</span>
+          </div>
+          <div class="worldsim-summary">${escapeHtml(entry.summary || '场外世界推进')}</div>
+          ${updHtml || evHtml || intelHtml || milestoneHtml || hookHtml ? `<div class="worldsim-detail-list">${updHtml}${evHtml}${intelHtml}${milestoneHtml}${hookHtml}</div>` : ''}
+        </div>`;
+      }).join('');
+      const chronicleList = Array.isArray(worldSimEdit.chronicle) ? worldSimEdit.chronicle : [];
+      const chronicleCards = [...chronicleList].reverse().map((item, revIdx) => {
+        const idx = chronicleList.length - 1 - revIdx;
+        const actors = Array.isArray(item.actors) && item.actors.length ? item.actors.join('、') : '—';
+        const knownBy = Array.isArray(item.knownBy) && item.knownBy.length ? item.knownBy.join('、') : '暂无';
+        return `
+        <div class="worldsim-log-card">
+          <div class="worldsim-hook-head">
+            <span class="worldsim-badge worldsim-badge-event">大事记</span>
+            <span class="worldsim-meta">${escapeHtml(item.sceneTime || '时间未记录')}${Number.isFinite(item.round) ? ` · 第 ${item.round} 轮` : ''}</span>
+            <button type="button" class="btn btn-danger btn-small btn-remove-worldsim-chronicle" data-idx="${idx}" style="margin-left:auto;">移除</button>
+          </div>
+          <div class="worldsim-text">${escapeHtml(item.text || '')}</div>
+          <div class="worldsim-meta" style="margin-top:4px;">涉事：${escapeHtml(actors)} · 仅知情：${escapeHtml(knownBy)}</div>
+        </div>`;
+      }).join('');
+
+      contentEl.innerHTML = `
+      <div class="memory-section">
+        <div class="worldsim-bar">
+          <div class="worldsim-hint" id="worldsim-hint">
+            基准时间：${escapeHtml(worldSimEdit.lastSceneTime || '未记录')} · 候选不在场 NPC：${targets.length} 位${targets.length ? `（${escapeHtml(targets.map((c) => c.name).join('、'))}）` : ''}${worldSimEdit.lastCheck ? `<br><span class="worldsim-meta">上次检测：${escapeHtml(worldSimEdit.lastCheck)}</span>` : ''}
+          </div>
+          <select class="form-input worldsim-effort-select" id="worldsim-effort" ${worldSimUi.running ? 'disabled' : ''}>${effortOptions}</select>
+          <button type="button" class="btn btn-primary btn-small" id="btn-run-worldsim" ${worldSimUi.running || !targets.length ? 'disabled' : ''}>${worldSimUi.running ? '推演中…' : '手动推演一次'}</button>
+        </div>
+        <div class="worldsim-section-head">
+          <div class="memory-section-title">待触发外部接触钩子（${worldSimEdit.pendingHooks.length}）</div>
+          <span class="worldsim-meta">下次发送后自动注入并消费，最多保留 2 条</span>
+        </div>
+        <div class="worldsim-list">${hookCards || '<div class="memory-empty">暂无待触发外部接触</div>'}</div>
+
+        <div class="worldsim-section-head" style="margin-top: 16px;">
+          <div>
+            <div class="memory-section-title">场外大事记（${chronicleList.length}）</div>
+            <div class="worldsim-god-note">按涉事人物在场或被提及时自动唤醒，平时 0 常驻 token；严格遵守知情边界</div>
+          </div>
+        </div>
+        <div class="worldsim-list">${chronicleCards || '<div class="memory-empty">暂无场外大事记（重大转折将自动沉淀于此，且每 10 轮长期记忆压缩时也会从场外日志二次兜底）</div>'}</div>
+
+        <div class="worldsim-section-head" style="margin-top: 16px;">
+          <div>
+            <div class="memory-section-title">场外动态日志（${worldSimEdit.log.length}）</div>
+            <div class="worldsim-god-note">仅上帝视角，主控不知情（不计入常驻上下文 token）</div>
+          </div>
+          ${worldSimEdit.log.length ? '<button type="button" class="btn btn-ghost btn-small" id="btn-clear-worldsim-log">清空日志</button>' : ''}
+        </div>
+        <div class="worldsim-list">${logCards || '<div class="memory-empty">暂无场外推演记录（剧情跨天或同日推进 ≥3 小时后自动触发，也可点上方按钮手动推演）</div>'}</div>
+      </div>`;
+
+      const effortSel = contentEl.querySelector('#worldsim-effort');
+      if (effortSel) {
+        effortSel.addEventListener('change', () => {
+          worldSimUi.effort = effortSel.value || 'none';
+        });
+      }
+      const runBtn = contentEl.querySelector('#btn-run-worldsim');
+      if (runBtn) {
+        runBtn.addEventListener('click', async () => {
+          if (worldSimUi.running) return;
+          worldSimUi.running = true;
+          renderContent();
+          try {
+            const draftMem = {
+              state: JSON.parse(JSON.stringify(stateEdit)),
+              worldSim: JSON.parse(JSON.stringify(worldSimEdit))
+            };
+            showEditorStatus('正在推演场外世界…', 'info');
+            const res = await runWorldSimulation(draftMem, character, {
+              prevSceneTime: worldSimEdit.lastSceneTime || currentSceneTime,
+              nextSceneTime: currentSceneTime || worldSimEdit.lastSceneTime,
+              elapsedLabel: '手动推演',
+              reasoningEffort: worldSimUi.effort,
+              round: Number.isFinite(chat?.roundCounter) ? chat.roundCounter : null,
+              manual: true,
+              applyToMemory: true
+            });
+            if (!res.ran) {
+              showEditorStatus('当前没有可推演的不在场重要 NPC', 'warning');
+            } else {
+              stateEdit = draftMem.state;
+              worldSimEdit = draftMem.worldSim;
+              showEditorStatus(
+                `推演完成：已更新 ${res.applied?.appliedUpdates || 0} 位 NPC 草稿${res.applied?.hookAdded ? '，新增 1 条接触钩子' : ''}。请点底部「保存」生效`,
+                'success'
+              );
+            }
+          } catch (err) {
+            showEditorStatus('活世界推演失败：' + (err?.message || String(err)), 'warning');
+          } finally {
+            worldSimUi.running = false;
+            renderContent();
+          }
+        });
+      }
+      contentEl.querySelectorAll('.btn-remove-worldsim-hook').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.idx);
+          if (Number.isInteger(idx) && idx >= 0 && idx < worldSimEdit.pendingHooks.length) {
+            worldSimEdit.pendingHooks.splice(idx, 1);
+            renderContent();
+          }
+        });
+      });
+      contentEl.querySelectorAll('.btn-remove-worldsim-chronicle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!Array.isArray(worldSimEdit.chronicle)) return;
+          const idx = Number(btn.dataset.idx);
+          if (Number.isInteger(idx) && idx >= 0 && idx < worldSimEdit.chronicle.length) {
+            worldSimEdit.chronicle.splice(idx, 1);
+            renderContent();
+          }
+        });
+      });
+      const clearLogBtn = contentEl.querySelector('#btn-clear-worldsim-log');
+      if (clearLogBtn) {
+        clearLogBtn.addEventListener('click', () => {
+          if (!confirm('确认清空场外动态日志？（不影响已写入角色的场外状态）')) return;
+          worldSimEdit.log = [];
+          renderContent();
+        });
+      }
+      updateCounter();
+      return;
     }
 
     if (activeTab === 'supplement') {
@@ -522,12 +821,14 @@ export async function openMemoryEditor(chat, character, onUpdate) {
 
   renderContent();
   updateCounter(true);
+  refreshPromoteCandidates(false).catch(() => {});
 
   // 顶部页签切换：当前状态 / 对话索引 / 长期记忆 / 召回记录 / 辅助设定
   document.getElementById('tab-short').addEventListener('click', () => { activeTab = 'state'; renderContent(); });
   document.getElementById('tab-long').addEventListener('click', () => { activeTab = 'archive'; renderContent(); });
   document.getElementById('tab-longterm').addEventListener('click', () => { activeTab = 'longTerm'; renderContent(); });
   document.getElementById('tab-facts').addEventListener('click', () => { activeTab = 'recalls'; renderContent(); });
+  document.getElementById('tab-worldsim').addEventListener('click', () => { activeTab = 'worldSim'; renderContent(); });
   document.getElementById('tab-seeds').addEventListener('click', () => { activeTab = 'seeds'; renderContent(); });
   document.getElementById('tab-anchors').addEventListener('click', () => { activeTab = 'anchors'; renderContent(); });
   document.getElementById('tab-supplement').addEventListener('click', () => { activeTab = 'supplement'; renderContent(); });
@@ -555,7 +856,9 @@ export async function openMemoryEditor(chat, character, onUpdate) {
         state: stateEdit,
         archive: archiveEdit,
         longTermSummaries: longTermSummariesEdit.filter((item) => item && String(item.content || '').trim()),
-        recallLog: recallLogEdit
+        recallLog: recallLogEdit,
+        worldSim: worldSimEdit,
+        promoteIgnored: promoteIgnoredEdit
       }, chat.memory);
       stateEdit = mergedMemory.state || emptyMemoryState();
       archiveEdit = mergedMemory.archive;
@@ -566,6 +869,10 @@ export async function openMemoryEditor(chat, character, onUpdate) {
       chat.memory.archive = archiveEdit;
       chat.memory.longTermSummaries = longTermSummariesEdit;
       chat.memory.recallLog = recallLogEdit;
+      chat.memory.worldSim = mergedMemory.worldSim || { lastSceneTime: '', pendingHooks: [], log: [] };
+      ensureWorldSimState(chat.memory);
+      chat.memory.promoteIgnored = mergedMemory.promoteIgnored || { characters: [], locations: [] };
+      ensurePromoteIgnored(chat.memory);
       // 对话补充设定：单文本区，常驻注入 system（仅本对话生效）
       chat.memory.supplement = supplementEdit.trim();
       // 免费生图记忆（种子 + 英文锚点）：保留有合法种子或非空锚点的记录
